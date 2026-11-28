@@ -29,6 +29,8 @@ export interface LoginInput {
 
 const JWT_SECRET_PLACEHOLDER = 'replace-with-random-secret';
 const JWT_SECRET_PATTERN = /^[\da-f]{64}$/i;
+const DUMMY_PASSWORD_HASH =
+  '$2b$10$ESh5tnZHLjjmN3TNyaRWGONR1q7zPh1Vj/ccbL0BzfdSHA1KDtNFi';
 
 interface UserWithId {
   _id: unknown;
@@ -116,17 +118,18 @@ export async function register(input: RegisterInput): Promise<void> {
 export async function login(input: LoginInput): Promise<AuthResult> {
   try {
     const user = await userRepository.findByEmail(input.email);
-    const valid = Boolean(
-      user && (await bcrypt.compare(input.password, user.passwordHash)),
+    const passwordMatches = await bcrypt.compare(
+      input.password,
+      user?.passwordHash ?? DUMMY_PASSWORD_HASH,
     );
 
-    if (!valid) {
+    if (!user || !passwordMatches) {
       logger.warn('Failed login attempt');
       throw new AppError('Invalid email or password', 401);
     }
 
-    logger.info({ userId: String(user!._id) }, 'User logged in');
-    return { user: toPublicUser(user!), token: signToken(user!) };
+    logger.info({ userId: String(user._id) }, 'User logged in');
+    return { user: toPublicUser(user), token: signToken(user) };
   } catch (error: unknown) {
     throw error;
   }
