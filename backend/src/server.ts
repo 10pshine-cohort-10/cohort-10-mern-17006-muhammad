@@ -4,10 +4,18 @@ import connectDB from './config/db';
 import logger from './config/logger';
 import ImportBatch from './models/ImportBatch';
 import Note from './models/Note';
+import NoteUsage from './models/NoteUsage';
 import User from './models/User';
+import type { Types } from 'mongoose';
 import { validateJwtConfig } from './services/authService';
 
 const PORT = process.env.PORT || 5000;
+
+interface NoteUsageAggregate {
+  _id: Types.ObjectId;
+  noteCount: number;
+  contentBytes: number;
+}
 
 async function replaceLegacyNoteBatchIndex(): Promise<void> {
   const indexes = await Note.collection.indexes();
@@ -35,6 +43,61 @@ async function replaceLegacyNoteBatchIndex(): Promise<void> {
   }
 }
 
+async function initializeNoteUsage(): Promise<void> {
+  await User.updateMany(
+    {
+      $or: [
+        { noteCount: { $exists: false } },
+        { noteContentBytes: { $exists: false } },
+      ],
+    },
+    { $set: { noteCount: 0, noteContentBytes: 0 } },
+    { timestamps: false },
+  );
+
+  const usageByUser = await Note.aggregate<NoteUsageAggregate>([
+    {
+      $group: {
+        _id: '$user',
+        noteCount: { $sum: 1 },
+        contentBytes: {
+          $sum: { $strLenBytes: { $ifNull: ['$content', ''] } },
+        },
+      },
+    },
+  ]).exec();
+
+  if (usageByUser.length > 0) {
+    await User.bulkWrite(
+      usageByUser.map((usage) => ({
+        updateOne: {
+          filter: { _id: usage._id },
+          update: {
+            $set: {
+              noteCount: usage.noteCount,
+              noteContentBytes: usage.contentBytes,
+            },
+          },
+        },
+      })),
+      { timestamps: false },
+    );
+  }
+
+  const totalUsage = usageByUser.reduce(
+    (total, usage) => ({
+      noteCount: total.noteCount + usage.noteCount,
+      contentBytes: total.contentBytes + usage.contentBytes,
+    }),
+    { noteCount: 0, contentBytes: 0 },
+  );
+  await NoteUsage.updateOne(
+    { scope: 'global' },
+    { $setOnInsert: { ...totalUsage } },
+    { upsert: true },
+  );
+}
+
 (async () => {
   try {
     validateJwtConfig();
@@ -45,7 +108,9 @@ async function replaceLegacyNoteBatchIndex(): Promise<void> {
       User.init(),
       Note.createIndexes(),
       ImportBatch.init(),
+      NoteUsage.init(),
     ]);
+    await initializeNoteUsage();
 
     const server = app.listen(PORT);
 

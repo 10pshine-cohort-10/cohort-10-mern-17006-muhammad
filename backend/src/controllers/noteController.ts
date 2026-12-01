@@ -1,4 +1,4 @@
-import type { RequestHandler } from 'express';
+import type { RequestHandler, Response } from 'express';
 import * as noteService from '../services/noteService';
 import AppError from '../utils/AppError';
 import isValidId from '../utils/isValidId';
@@ -15,6 +15,43 @@ function requireUser(req: Parameters<RequestHandler>[0]): string {
     throw new AppError('Authentication required', 401);
   }
   return req.user.id;
+}
+
+function waitForDrain(res: Response): Promise<boolean> {
+  if (res.destroyed) {
+    return Promise.resolve(false);
+  }
+
+  return new Promise((resolve, reject) => {
+    const cleanup = () => {
+      res.removeListener('drain', onDrain);
+      res.removeListener('close', onClose);
+      res.removeListener('error', onError);
+    };
+    const onDrain = () => {
+      cleanup();
+      resolve(true);
+    };
+    const onClose = () => {
+      cleanup();
+      resolve(false);
+    };
+    const onError = (error: Error) => {
+      cleanup();
+      reject(error);
+    };
+
+    res.once('drain', onDrain);
+    res.once('close', onClose);
+    res.once('error', onError);
+  });
+}
+
+async function writeChunk(res: Response, chunk: string): Promise<boolean> {
+  if (res.destroyed) {
+    return false;
+  }
+  return res.write(chunk) || (await waitForDrain(res));
 }
 
 function positiveInt(value: unknown, fallback: number, max: number): number {
@@ -90,8 +127,21 @@ export const remove: RequestHandler<{ id: string }> = async (req, res, next) => 
 
 export const exportAll: RequestHandler = async (req, res, next) => {
   try {
-    const notes = await noteService.exportAll(requireUser(req));
-    res.json({ status: 'success', notes });
+    const userId = requireUser(req);
+    res.status(200).type('json');
+    if (!(await writeChunk(res, '{"status":"success","notes":['))) {
+      return;
+    }
+
+    let first = true;
+    for await (const note of noteService.exportAll(userId)) {
+      const chunk = `${first ? '' : ','}${JSON.stringify(note)}`;
+      if (!(await writeChunk(res, chunk))) {
+        return;
+      }
+      first = false;
+    }
+    res.end('],"complete":true}');
   } catch (error) {
     next(error);
   }

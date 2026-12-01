@@ -1,6 +1,17 @@
+import { Buffer } from 'node:buffer';
 import mongoose from 'mongoose';
 import ImportBatch from '../models/ImportBatch';
 import Note from '../models/Note';
+import NoteUsage from '../models/NoteUsage';
+import User from '../models/User';
+import {
+  EXPORT_CURSOR_BATCH_SIZE,
+  MAX_GLOBAL_NOTE_CONTENT_BYTES,
+  MAX_GLOBAL_NOTES,
+  MAX_NOTE_CONTENT_BYTES_PER_USER,
+  MAX_NOTES_PER_USER,
+} from '../config/noteLimits';
+import AppError from '../utils/AppError';
 import type { Types } from 'mongoose';
 
 export interface NoteRecord {
@@ -34,16 +45,20 @@ export async function findAllByUser(
     .lean<NoteRecord[]>();
 }
 
-export async function findAllForExport(userId: string): Promise<NoteRecord[]> {
-  const chunkSize = 500;
-  const notes: NoteRecord[] = [];
+export async function* findAllForExport(
+  userId: string,
+): AsyncGenerator<NoteRecord> {
+  const cursor = Note.find({ user: userId })
+    .sort({ updatedAt: -1, _id: -1 })
+    .lean<NoteRecord>()
+    .cursor({ batchSize: EXPORT_CURSOR_BATCH_SIZE });
 
-  for (let skip = 0; ; skip += chunkSize) {
-    const chunk = await findAllByUser(userId, undefined, chunkSize, skip);
-    notes.push(...chunk);
-    if (chunk.length < chunkSize) {
-      return notes;
+  try {
+    for await (const note of cursor) {
+      yield note;
     }
+  } finally {
+    await cursor.close();
   }
 }
 
@@ -60,14 +75,93 @@ export async function create(input: {
   content: string;
 }): Promise<NoteRecord> {
   try {
-    const note = await Note.create({
-      user: input.userId,
-      title: input.title,
-      content: input.content,
-    });
-    return note.toObject();
+    const session = await mongoose.startSession();
+    try {
+      return await session.withTransaction(async () => {
+        await updateUsage(
+          session,
+          input.userId,
+          1,
+          Buffer.byteLength(input.content, 'utf8'),
+        );
+        const note = new Note({
+          user: input.userId,
+          title: input.title,
+          content: input.content,
+        });
+        await note.save({ session });
+        return note.toObject();
+      });
+    } finally {
+      await session.endSession();
+    }
   } catch (error) {
     throw error;
+  }
+}
+
+async function updateUsage(
+  session: mongoose.ClientSession,
+  userId: string,
+  noteCountDelta: number,
+  contentBytesDelta: number,
+): Promise<void> {
+  const userFilter: Record<string, unknown> = { _id: userId };
+  if (noteCountDelta > 0) {
+    userFilter.noteCount = { $lte: MAX_NOTES_PER_USER - noteCountDelta };
+  } else if (noteCountDelta < 0) {
+    userFilter.noteCount = { $gte: -noteCountDelta };
+  }
+  if (contentBytesDelta > 0) {
+    userFilter.noteContentBytes = {
+      $lte: MAX_NOTE_CONTENT_BYTES_PER_USER - contentBytesDelta,
+    };
+  } else if (contentBytesDelta < 0) {
+    userFilter.noteContentBytes = { $gte: -contentBytesDelta };
+  }
+
+  const userUpdate = await User.updateOne(
+    userFilter,
+    {
+      $inc: {
+        noteCount: noteCountDelta,
+        noteContentBytes: contentBytesDelta,
+      },
+    },
+    { session, timestamps: false },
+  );
+  if (userUpdate.matchedCount !== 1) {
+    throw new AppError('Per-user note storage quota exceeded', 422);
+  }
+
+  const globalFilter: Record<string, unknown> = { scope: 'global' };
+  if (noteCountDelta > 0) {
+    globalFilter.noteCount = {
+      $lte: MAX_GLOBAL_NOTES - noteCountDelta,
+    };
+  } else if (noteCountDelta < 0) {
+    globalFilter.noteCount = { $gte: -noteCountDelta };
+  }
+  if (contentBytesDelta > 0) {
+    globalFilter.contentBytes = {
+      $lte: MAX_GLOBAL_NOTE_CONTENT_BYTES - contentBytesDelta,
+    };
+  } else if (contentBytesDelta < 0) {
+    globalFilter.contentBytes = { $gte: -contentBytesDelta };
+  }
+
+  const globalUpdate = await NoteUsage.updateOne(
+    globalFilter,
+    {
+      $inc: {
+        noteCount: noteCountDelta,
+        contentBytes: contentBytesDelta,
+      },
+    },
+    { session, timestamps: false },
+  );
+  if (globalUpdate.matchedCount !== 1) {
+    throw new AppError('Shared note storage budget exceeded', 422);
   }
 }
 
@@ -102,11 +196,32 @@ export async function createMany(
             return legacyCount;
           }
 
+          await updateUsage(
+            session,
+            userId,
+            notes.length,
+            notes.reduce(
+              (total, note) =>
+                total + Buffer.byteLength(note.content, 'utf8'),
+              0,
+            ),
+          );
           await new ImportBatch({
             user: userId,
             batchId: importBatchId,
             noteCount: notes.length,
           }).save({ session });
+        } else {
+          await updateUsage(
+            session,
+            userId,
+            notes.length,
+            notes.reduce(
+              (total, note) =>
+                total + Buffer.byteLength(note.content, 'utf8'),
+              0,
+            ),
+          );
         }
 
         const docs = await Note.insertMany(
@@ -147,11 +262,27 @@ export async function update(
   userId: string,
   input: { title: string; content: string },
 ): Promise<NoteRecord | null> {
-  return Note.findOneAndUpdate(
-    { _id: id, user: userId },
-    { title: input.title, content: input.content },
-    { new: true, runValidators: true },
-  ).lean<NoteRecord>();
+  const session = await mongoose.startSession();
+  try {
+    return await session.withTransaction(async () => {
+      const note = await Note.findOne({ _id: id, user: userId }).session(session);
+      if (!note) {
+        return null;
+      }
+
+      const contentBytesDelta =
+        Buffer.byteLength(input.content, 'utf8') -
+        Buffer.byteLength(note.content, 'utf8');
+      await updateUsage(session, userId, 0, contentBytesDelta);
+
+      note.title = input.title;
+      note.content = input.content;
+      await note.save({ session, validateBeforeSave: true });
+      return note.toObject();
+    });
+  } finally {
+    await session.endSession();
+  }
 }
 
 export async function remove(
@@ -159,8 +290,26 @@ export async function remove(
   userId: string,
 ): Promise<number> {
   try {
-    const result = await Note.deleteOne({ _id: id, user: userId });
-    return result.deletedCount;
+    const session = await mongoose.startSession();
+    try {
+      return await session.withTransaction(async () => {
+        const note = await Note.findOne({ _id: id, user: userId }).session(session);
+        if (!note) {
+          return 0;
+        }
+
+        await updateUsage(
+          session,
+          userId,
+          -1,
+          -Buffer.byteLength(note.content, 'utf8'),
+        );
+        await Note.deleteOne({ _id: note._id, user: userId }, { session });
+        return 1;
+      });
+    } finally {
+      await session.endSession();
+    }
   } catch (error) {
     throw error;
   }

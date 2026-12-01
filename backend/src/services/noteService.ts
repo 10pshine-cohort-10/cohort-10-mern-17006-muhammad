@@ -104,18 +104,18 @@ export async function remove(id: string, userId: string): Promise<void> {
   logger.info({ userId, noteId: id }, 'Note deleted');
 }
 
-export async function exportAll(userId: string) {
-  let notes;
+export async function* exportAll(userId: string) {
   try {
-    notes = await noteRepository.findAllForExport(userId);
+    for await (const note of noteRepository.findAllForExport(userId)) {
+      yield {
+        title: note.title,
+        content: note.content,
+        createdAt: note.createdAt,
+      };
+    }
   } catch (error) {
     throw error;
   }
-  return notes.map((note) => ({
-    title: note.title,
-    content: note.content,
-    createdAt: note.createdAt,
-  }));
 }
 
 export async function importMany(

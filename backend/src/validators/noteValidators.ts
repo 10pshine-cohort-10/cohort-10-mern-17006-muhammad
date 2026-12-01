@@ -1,4 +1,5 @@
 import Joi from 'joi';
+import { MAX_IMPORT_BATCH_SIZE } from '../config/noteLimits';
 
 export const noteSchema = Joi.object({
   title: Joi.string().trim().min(1).max(200).required(),
@@ -6,6 +7,10 @@ export const noteSchema = Joi.object({
 }).required();
 
 export const importSchema = Joi.object({
-  notes: Joi.array().items(noteSchema).min(1).max(500).required(),
+  notes: Joi.array()
+    .items(noteSchema)
+    .min(1)
+    .max(MAX_IMPORT_BATCH_SIZE)
+    .required(),
   batchId: Joi.string().trim().min(1).max(128).optional(),
 }).required();
