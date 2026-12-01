@@ -4,8 +4,6 @@ export interface UserDocument {
   name: string;
   email: string;
   passwordHash: string;
-  noteCount: number;
-  noteContentBytes: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -22,8 +20,6 @@ const userSchema = new Schema<UserDocument>(
       maxlength: 255,
     },
     passwordHash: { type: String, required: true, select: false },
-    noteCount: { type: Number, required: true, default: 0, min: 0 },
-    noteContentBytes: { type: Number, required: true, default: 0, min: 0 },
   },
   { timestamps: true },
 );
