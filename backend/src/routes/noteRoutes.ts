@@ -14,15 +14,13 @@ router.get('/', controller.list);
 router.get(
   '/export',
   heavyNotesRateLimit,
-  heavyOperationLimit,
-  controller.exportAll,
+  heavyOperationLimit(controller.exportAll),
 );
 router.post(
   '/import',
   heavyNotesRateLimit,
   validate(importSchema),
-  heavyOperationLimit,
-  controller.importMany,
+  heavyOperationLimit(controller.importMany),
 );
 router.post('/', validate(noteSchema), controller.create);
 router.get('/:id', controller.get);
