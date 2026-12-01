@@ -26,13 +26,33 @@ const toDto = (note: noteRepository.NoteRecord) => ({
   updatedAt: note.updatedAt,
 });
 
-export async function list(userId: string, search?: string) {
-  const notes = await noteRepository.findAllByUser(userId, search);
+export async function list(
+  userId: string,
+  search?: string,
+  page = 1,
+  limit = 100,
+) {
+  let notes;
+  try {
+    notes = await noteRepository.findAllByUser(
+      userId,
+      search,
+      limit,
+      (page - 1) * limit,
+    );
+  } catch (error) {
+    throw error;
+  }
   return notes.map(toDto);
 }
 
 export async function getById(id: string, userId: string) {
-  const note = await noteRepository.findById(id, userId);
+  let note;
+  try {
+    note = await noteRepository.findById(id, userId);
+  } catch (error) {
+    throw error;
+  }
   if (!note) {
     throw new AppError('Note not found', 404);
   }
@@ -40,20 +60,30 @@ export async function getById(id: string, userId: string) {
 }
 
 export async function create(userId: string, input: NoteInput) {
-  const note = await noteRepository.create({
-    userId,
-    title: input.title,
-    content: clean(input.content),
-  });
+  let note;
+  try {
+    note = await noteRepository.create({
+      userId,
+      title: input.title,
+      content: clean(input.content),
+    });
+  } catch (error) {
+    throw error;
+  }
   logger.info({ userId, noteId: String(note._id) }, 'Note created');
   return toDto(note);
 }
 
 export async function update(id: string, userId: string, input: NoteInput) {
-  const note = await noteRepository.update(id, userId, {
-    title: input.title,
-    content: clean(input.content),
-  });
+  let note;
+  try {
+    note = await noteRepository.update(id, userId, {
+      title: input.title,
+      content: clean(input.content),
+    });
+  } catch (error) {
+    throw error;
+  }
   if (!note) {
     throw new AppError('Note not found', 404);
   }
@@ -62,7 +92,12 @@ export async function update(id: string, userId: string, input: NoteInput) {
 }
 
 export async function remove(id: string, userId: string): Promise<void> {
-  const deleted = await noteRepository.remove(id, userId);
+  let deleted;
+  try {
+    deleted = await noteRepository.remove(id, userId);
+  } catch (error) {
+    throw error;
+  }
   if (!deleted) {
     throw new AppError('Note not found', 404);
   }
@@ -70,7 +105,12 @@ export async function remove(id: string, userId: string): Promise<void> {
 }
 
 export async function exportAll(userId: string) {
-  const notes = await noteRepository.findAllByUser(userId);
+  let notes;
+  try {
+    notes = await noteRepository.findAllByUser(userId, undefined, 500);
+  } catch (error) {
+    throw error;
+  }
   return notes.map((note) => ({
     title: note.title,
     content: note.content,
@@ -78,12 +118,21 @@ export async function exportAll(userId: string) {
   }));
 }
 
-export async function importMany(userId: string, notes: ImportInput[]) {
+export async function importMany(
+  userId: string,
+  notes: ImportInput[],
+  batchId?: string,
+) {
   const cleaned = notes.map((note) => ({
     title: note.title,
     content: clean(note.content),
   }));
-  const count = await noteRepository.createMany(userId, cleaned);
+  let count;
+  try {
+    count = await noteRepository.createMany(userId, cleaned, batchId);
+  } catch (error) {
+    throw error;
+  }
   logger.info({ userId, count }, 'Notes imported');
   return count;
 }

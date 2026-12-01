@@ -17,10 +17,23 @@ function requireUser(req: Parameters<RequestHandler>[0]): string {
   return req.user.id;
 }
 
+function positiveInt(value: unknown, fallback: number, max: number): number {
+  if (typeof value !== 'string' || !/^\d+$/.test(value)) {
+    return fallback;
+  }
+  const parsed = Number(value);
+  if (!Number.isSafeInteger(parsed) || parsed < 1) {
+    return fallback;
+  }
+  return Math.min(parsed, max);
+}
+
 export const list: RequestHandler = async (req, res, next) => {
   try {
     const search = typeof req.query.q === 'string' ? req.query.q : undefined;
-    const notes = await noteService.list(requireUser(req), search);
+    const page = positiveInt(req.query.page, 1, 10000);
+    const limit = positiveInt(req.query.limit, 100, 500);
+    const notes = await noteService.list(requireUser(req), search, page, limit);
     res.json({ status: 'success', notes });
   } catch (error) {
     next(error);
@@ -87,10 +100,14 @@ export const exportAll: RequestHandler = async (req, res, next) => {
 export const importMany: RequestHandler<
   Record<string, never>,
   unknown,
-  { notes: Array<{ title: string; content?: string }> }
+  { notes: Array<{ title: string; content?: string }>; batchId?: string }
 > = async (req, res, next) => {
   try {
-    const count = await noteService.importMany(requireUser(req), req.body.notes);
+    const count = await noteService.importMany(
+      requireUser(req),
+      req.body.notes,
+      req.body.batchId,
+    );
     res.status(201).json({ status: 'success', imported: count });
   } catch (error) {
     next(error);
