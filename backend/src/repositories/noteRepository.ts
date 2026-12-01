@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import ImportBatch from '../models/ImportBatch';
 import Note from '../models/Note';
 import type { Types } from 'mongoose';
 
@@ -27,10 +28,23 @@ export async function findAllByUser(
     filter.$or = [{ title: pattern }, { content: pattern }];
   }
   return Note.find(filter)
-    .sort({ updatedAt: -1 })
+    .sort({ updatedAt: -1, _id: -1 })
     .skip(skip)
     .limit(limit)
     .lean<NoteRecord[]>();
+}
+
+export async function findAllForExport(userId: string): Promise<NoteRecord[]> {
+  const chunkSize = 500;
+  const notes: NoteRecord[] = [];
+
+  for (let skip = 0; ; skip += chunkSize) {
+    const chunk = await findAllByUser(userId, undefined, chunkSize, skip);
+    notes.push(...chunk);
+    if (chunk.length < chunkSize) {
+      return notes;
+    }
+  }
 }
 
 export async function findById(
@@ -67,13 +81,32 @@ export async function createMany(
     try {
       return await session.withTransaction(async () => {
         if (importBatchId) {
-          const count = await Note.countDocuments(
+          const existingBatch = await ImportBatch.findOne({
+            user: userId,
+            batchId: importBatchId,
+          }).session(session);
+          if (existingBatch) {
+            return existingBatch.noteCount;
+          }
+
+          const legacyCount = await Note.countDocuments(
             { user: userId, importBatchId },
             { session },
           );
-          if (count > 0) {
-            return count;
+          if (legacyCount > 0) {
+            await new ImportBatch({
+              user: userId,
+              batchId: importBatchId,
+              noteCount: legacyCount,
+            }).save({ session });
+            return legacyCount;
           }
+
+          await new ImportBatch({
+            user: userId,
+            batchId: importBatchId,
+            noteCount: notes.length,
+          }).save({ session });
         }
 
         const docs = await Note.insertMany(
@@ -90,6 +123,21 @@ export async function createMany(
       await session.endSession();
     }
   } catch (error) {
+    if (
+      importBatchId &&
+      typeof error === 'object' &&
+      error !== null &&
+      'code' in error &&
+      error.code === 11000
+    ) {
+      const existingBatch = await ImportBatch.findOne({
+        user: userId,
+        batchId: importBatchId,
+      }).lean();
+      if (existingBatch) {
+        return existingBatch.noteCount;
+      }
+    }
     throw error;
   }
 }

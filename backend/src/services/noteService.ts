@@ -107,7 +107,7 @@ export async function remove(id: string, userId: string): Promise<void> {
 export async function exportAll(userId: string) {
   let notes;
   try {
-    notes = await noteRepository.findAllByUser(userId, undefined, 500);
+    notes = await noteRepository.findAllForExport(userId);
   } catch (error) {
     throw error;
   }

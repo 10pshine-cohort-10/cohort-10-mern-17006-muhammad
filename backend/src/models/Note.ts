@@ -16,13 +16,13 @@ const noteSchema = new Schema<NoteDocument>(
     content: { type: String, default: '' },
     importBatchId: { type: String, trim: true, maxlength: 128 },
   },
-  { timestamps: true },
+  { timestamps: true, autoIndex: false },
 );
 
 noteSchema.index({ user: 1, updatedAt: -1 });
 noteSchema.index(
   { user: 1, importBatchId: 1 },
-  { unique: true, sparse: true },
+  { sparse: true },
 );
 
 export default model<NoteDocument>('Note', noteSchema);

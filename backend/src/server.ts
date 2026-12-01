@@ -2,16 +2,50 @@ import 'dotenv/config';
 import app from './app';
 import connectDB from './config/db';
 import logger from './config/logger';
+import ImportBatch from './models/ImportBatch';
+import Note from './models/Note';
 import User from './models/User';
 import { validateJwtConfig } from './services/authService';
 
 const PORT = process.env.PORT || 5000;
 
+async function replaceLegacyNoteBatchIndex(): Promise<void> {
+  const indexes = await Note.collection.indexes();
+  const legacyIndex = indexes.find(
+    (index) =>
+      index.key.user === 1 &&
+      index.key.importBatchId === 1 &&
+      index.unique === true,
+  );
+  if (!legacyIndex?.name) {
+    return;
+  }
+
+  try {
+    await Note.collection.dropIndex(legacyIndex.name);
+  } catch (error: unknown) {
+    if (
+      typeof error !== 'object' ||
+      error === null ||
+      !('code' in error) ||
+      error.code !== 27
+    ) {
+      throw error;
+    }
+  }
+}
+
 (async () => {
   try {
     validateJwtConfig();
     await connectDB();
-    await User.init();
+    await Note.init();
+    await replaceLegacyNoteBatchIndex();
+    await Promise.all([
+      User.init(),
+      Note.createIndexes(),
+      ImportBatch.init(),
+    ]);
 
     const server = app.listen(PORT);
 
