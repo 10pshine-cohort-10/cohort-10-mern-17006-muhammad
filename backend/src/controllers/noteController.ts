@@ -1,4 +1,5 @@
 import type { RequestHandler, Response } from 'express';
+import { EXPORT_TIMEOUT_MS } from '../config/noteLimits';
 import * as noteService from '../services/noteService';
 import AppError from '../utils/AppError';
 import isValidId from '../utils/isValidId';
@@ -17,8 +18,8 @@ function requireUser(req: Parameters<RequestHandler>[0]): string {
   return req.user.id;
 }
 
-function waitForDrain(res: Response): Promise<boolean> {
-  if (res.destroyed) {
+function waitForDrain(res: Response, signal: AbortSignal): Promise<boolean> {
+  if (res.destroyed || signal.aborted) {
     return Promise.resolve(false);
   }
 
@@ -27,6 +28,7 @@ function waitForDrain(res: Response): Promise<boolean> {
       res.removeListener('drain', onDrain);
       res.removeListener('close', onClose);
       res.removeListener('error', onError);
+      signal.removeEventListener('abort', onAbort);
     };
     const onDrain = () => {
       cleanup();
@@ -40,18 +42,27 @@ function waitForDrain(res: Response): Promise<boolean> {
       cleanup();
       reject(error);
     };
+    const onAbort = () => {
+      cleanup();
+      resolve(false);
+    };
 
     res.once('drain', onDrain);
     res.once('close', onClose);
     res.once('error', onError);
+    signal.addEventListener('abort', onAbort, { once: true });
   });
 }
 
-async function writeChunk(res: Response, chunk: string): Promise<boolean> {
-  if (res.destroyed) {
+async function writeChunk(
+  res: Response,
+  chunk: string,
+  signal: AbortSignal,
+): Promise<boolean> {
+  if (res.destroyed || signal.aborted) {
     return false;
   }
-  return res.write(chunk) || (await waitForDrain(res));
+  return res.write(chunk) || (await waitForDrain(res, signal));
 }
 
 function positiveInt(value: unknown, fallback: number, max: number): number {
@@ -126,24 +137,68 @@ export const remove: RequestHandler<{ id: string }> = async (req, res, next) => 
 };
 
 export const exportAll: RequestHandler = async (req, res, next) => {
+  const abortController = new AbortController();
+  const abortOnRequestAborted = () => abortController.abort();
+  const abortOnResponseClose = () => {
+    if (!res.writableEnded) {
+      abortController.abort();
+    }
+  };
+  let timedOut = false;
+  const timeout = setTimeout(() => {
+    timedOut = true;
+    abortController.abort();
+  }, EXPORT_TIMEOUT_MS);
+  req.once('aborted', abortOnRequestAborted);
+  res.once('close', abortOnResponseClose);
+
   try {
     const userId = requireUser(req);
     res.status(200).type('json');
-    if (!(await writeChunk(res, '{"status":"success","notes":['))) {
+    if (
+      !(await writeChunk(
+        res,
+        '{"status":"success","notes":[',
+        abortController.signal,
+      ))
+    ) {
+      if (timedOut && !res.destroyed) {
+        res.destroy();
+      }
       return;
     }
 
     let first = true;
-    for await (const note of noteService.exportAll(userId)) {
+    for await (const note of noteService.exportAll(
+      userId,
+      abortController.signal,
+    )) {
       const chunk = `${first ? '' : ','}${JSON.stringify(note)}`;
-      if (!(await writeChunk(res, chunk))) {
+      if (!(await writeChunk(res, chunk, abortController.signal))) {
+        if (timedOut && !res.destroyed) {
+          res.destroy();
+        }
         return;
       }
       first = false;
     }
+    if (abortController.signal.aborted) {
+      if (timedOut && !res.destroyed) {
+        res.destroy();
+      }
+      return;
+    }
     res.end('],"complete":true}');
   } catch (error) {
-    next(error);
+    if (!abortController.signal.aborted) {
+      next(error);
+    } else if (timedOut && !res.destroyed) {
+      res.destroy();
+    }
+  } finally {
+    clearTimeout(timeout);
+    req.removeListener('aborted', abortOnRequestAborted);
+    res.removeListener('close', abortOnResponseClose);
   }
 };
 
@@ -152,14 +207,32 @@ export const importMany: RequestHandler<
   unknown,
   { notes: Array<{ title: string; content?: string }>; batchId?: string }
 > = async (req, res, next) => {
+  const abortController = new AbortController();
+  const abortOnRequestAborted = () => abortController.abort();
+  const abortOnResponseClose = () => {
+    if (!res.writableEnded) {
+      abortController.abort();
+    }
+  };
+  req.once('aborted', abortOnRequestAborted);
+  res.once('close', abortOnResponseClose);
+
   try {
     const count = await noteService.importMany(
       requireUser(req),
       req.body.notes,
       req.body.batchId,
+      abortController.signal,
     );
-    res.status(201).json({ status: 'success', imported: count });
+    if (!abortController.signal.aborted) {
+      res.status(201).json({ status: 'success', imported: count });
+    }
   } catch (error) {
-    next(error);
+    if (!abortController.signal.aborted) {
+      next(error);
+    }
+  } finally {
+    req.removeListener('aborted', abortOnRequestAborted);
+    res.removeListener('close', abortOnResponseClose);
   }
 };

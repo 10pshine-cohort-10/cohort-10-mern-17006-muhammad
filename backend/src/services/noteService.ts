@@ -104,9 +104,9 @@ export async function remove(id: string, userId: string): Promise<void> {
   logger.info({ userId, noteId: id }, 'Note deleted');
 }
 
-export async function* exportAll(userId: string) {
+export async function* exportAll(userId: string, signal?: AbortSignal) {
   try {
-    for await (const note of noteRepository.findAllForExport(userId)) {
+    for await (const note of noteRepository.findAllForExport(userId, signal)) {
       yield {
         title: note.title,
         content: note.content,
@@ -122,14 +122,17 @@ export async function importMany(
   userId: string,
   notes: ImportInput[],
   batchId?: string,
+  signal?: AbortSignal,
 ) {
+  signal?.throwIfAborted();
   const cleaned = notes.map((note) => ({
     title: note.title,
     content: clean(note.content),
   }));
+  signal?.throwIfAborted();
   let count;
   try {
-    count = await noteRepository.createMany(userId, cleaned, batchId);
+    count = await noteRepository.createMany(userId, cleaned, batchId, signal);
   } catch (error) {
     throw error;
   }
