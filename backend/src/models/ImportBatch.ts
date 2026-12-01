@@ -1,4 +1,5 @@
 import { model, Schema, type Types } from 'mongoose';
+import { IMPORT_BATCH_RETENTION_SECONDS } from '../config/noteLimits';
 
 export interface ImportBatchDocument {
   user: Types.ObjectId;
@@ -18,5 +19,9 @@ const importBatchSchema = new Schema<ImportBatchDocument>(
 );
 
 importBatchSchema.index({ user: 1, batchId: 1 }, { unique: true });
+importBatchSchema.index(
+  { createdAt: 1 },
+  { expireAfterSeconds: IMPORT_BATCH_RETENTION_SECONDS },
+);
 
 export default model<ImportBatchDocument>('ImportBatch', importBatchSchema);

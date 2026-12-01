@@ -6,9 +6,16 @@ import ImportBatch from './models/ImportBatch';
 import Note from './models/Note';
 import NoteUsage from './models/NoteUsage';
 import User from './models/User';
+import type { Types } from 'mongoose';
 import { validateJwtConfig } from './services/authService';
 
 const PORT = process.env.PORT || 5000;
+
+interface NoteUsageAggregate {
+  _id: Types.ObjectId;
+  noteCount: number;
+  contentBytes: number;
+}
 
 async function replaceLegacyNoteBatchIndex(): Promise<void> {
   const indexes = await Note.collection.indexes();
@@ -48,28 +55,80 @@ async function replaceLegacyNoteBatchIndex(): Promise<void> {
 }
 
 async function initializeNoteUsage(): Promise<void> {
-  await User.updateMany(
+  const usageByUser = await Note.aggregate<NoteUsageAggregate>([
     {
-      $or: [
-        { noteCount: { $exists: false } },
-        { noteContentBytes: { $exists: false } },
-      ],
-    },
-    [
-      {
-        $set: {
-          noteCount: { $ifNull: ['$noteCount', 0] },
-          noteContentBytes: { $ifNull: ['$noteContentBytes', 0] },
+      $group: {
+        _id: '$user',
+        noteCount: { $sum: 1 },
+        contentBytes: {
+          $sum: { $strLenBytes: { $ifNull: ['$content', ''] } },
         },
       },
+    },
+  ]).exec();
+  const usageByUserId = new Map(
+    usageByUser.map((usage) => [usage._id.toString(), usage]),
+  );
+  const usersMissingUsage = await User.find({
+    $or: [
+      { noteCount: { $exists: false } },
+      { noteContentBytes: { $exists: false } },
     ],
-    { timestamps: false },
+  })
+    .select('_id noteCount noteContentBytes')
+    .lean();
+  const userUpdates: Parameters<typeof User.bulkWrite>[0] = [];
+
+  for (const user of usersMissingUsage) {
+    const usage = usageByUserId.get(user._id.toString());
+    const set: Record<string, number> = {};
+    const filter: Record<string, unknown> = { _id: user._id };
+
+    if (typeof user.noteCount !== 'number') {
+      set.noteCount = usage?.noteCount ?? 0;
+      filter.noteCount = { $exists: false };
+    }
+    if (typeof user.noteContentBytes !== 'number') {
+      set.noteContentBytes = usage?.contentBytes ?? 0;
+      filter.noteContentBytes = { $exists: false };
+    }
+
+    if (Object.keys(set).length > 0) {
+      userUpdates.push({
+        updateOne: {
+          filter,
+          update: { $set: set },
+        },
+      });
+    }
+  }
+
+  if (userUpdates.length > 0) {
+    await User.bulkWrite(userUpdates, { timestamps: false });
+  }
+
+  const totalUsage = usageByUser.reduce(
+    (total, usage) => ({
+      noteCount: total.noteCount + usage.noteCount,
+      contentBytes: total.contentBytes + usage.contentBytes,
+    }),
+    { noteCount: 0, contentBytes: 0 },
   );
 
   await NoteUsage.updateOne(
     { scope: 'global' },
-    { $setOnInsert: { noteCount: 0, contentBytes: 0 } },
-    { upsert: true },
+    { $setOnInsert: totalUsage },
+    { upsert: true, timestamps: false },
+  );
+  await NoteUsage.updateOne(
+    { scope: 'global', noteCount: { $exists: false } },
+    { $set: { noteCount: totalUsage.noteCount } },
+    { timestamps: false },
+  );
+  await NoteUsage.updateOne(
+    { scope: 'global', contentBytes: { $exists: false } },
+    { $set: { contentBytes: totalUsage.contentBytes } },
+    { timestamps: false },
   );
 }
 

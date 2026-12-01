@@ -135,7 +135,7 @@ async function updateUsage(
         },
       },
     ],
-    { session, timestamps: false },
+    { session, timestamps: false, updatePipeline: true },
   );
   signal?.throwIfAborted();
   if (userUpdate.matchedCount !== 1) {
@@ -171,7 +171,7 @@ async function updateUsage(
         },
       },
     ],
-    { session, timestamps: false },
+    { session, timestamps: false, updatePipeline: true },
   );
   signal?.throwIfAborted();
   if (
