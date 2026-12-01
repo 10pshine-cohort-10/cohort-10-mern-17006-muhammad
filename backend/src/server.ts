@@ -1,17 +1,27 @@
 import 'dotenv/config';
 import app from './app';
+import connectDB from './config/db';
 import logger from './config/logger';
 
 const PORT = process.env.PORT || 5000;
 
-const server = app.listen(PORT);
+(async () => {
+  try {
+    await connectDB();
 
-server.on('error', (error) => {
-  logger.fatal({ err: error }, `Failed to start server on port ${PORT}`);
-  process.exit(1);
-});
+    const server = app.listen(PORT);
 
-server.on('listening', () => logger.info(`Server running on port ${PORT}`));
+    server.on('error', (error) => {
+      logger.fatal({ err: error }, `Failed to start server on port ${PORT}`);
+      process.exit(1);
+    });
+
+    server.on('listening', () => logger.info(`Server running on port ${PORT}`));
+  } catch (error: unknown) {
+    logger.fatal({ err: error }, 'Failed to start server');
+    process.exit(1);
+  }
+})();
 
 process.on('unhandledRejection', (reason: unknown) => {
   logger.fatal({ err: reason }, 'Unhandled promise rejection');
