@@ -2,12 +2,16 @@ import 'dotenv/config';
 import app from './app';
 import connectDB from './config/db';
 import logger from './config/logger';
+import User from './models/User';
+import { validateJwtConfig } from './services/authService';
 
 const PORT = process.env.PORT || 5000;
 
 (async () => {
   try {
+    validateJwtConfig();
     await connectDB();
+    await User.init();
 
     const server = app.listen(PORT);
 
