@@ -6,6 +6,7 @@ import logger from './config/logger';
 import errorHandler from './middleware/errorHandler';
 import AppError from './utils/AppError';
 import authRoutes from './routes/authRoutes';
+import noteRoutes from './routes/noteRoutes';
 
 const app = express();
 
@@ -23,6 +24,7 @@ app.use(
 app.get('/api/health', (_req, res) => res.json({ status: 'ok' }));
 
 app.use('/api/auth', authRoutes);
+app.use('/api/notes', noteRoutes);
 
 app.use((req, res, next) => next(new AppError('Route not found', 404)));
 app.use(errorHandler);
