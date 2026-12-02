@@ -12,8 +12,10 @@ const User = require('../../dist/models/User').default as {
   findOne(filter: unknown): unknown;
   findById(id: string): unknown;
 };
-const noteRepository = require('../../dist/repositories/noteRepository');
-const userRepository = require('../../dist/repositories/userRepository');
+const noteRepository: typeof import('../../src/repositories/noteRepository') =
+  require('../../dist/repositories/noteRepository');
+const userRepository: typeof import('../../src/repositories/userRepository') =
+  require('../../dist/repositories/userRepository');
 
 const query = (result: unknown) => ({
   sort: sinon.stub().returnsThis(),
