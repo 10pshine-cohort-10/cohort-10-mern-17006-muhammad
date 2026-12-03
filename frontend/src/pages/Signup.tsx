@@ -1,11 +1,13 @@
 import { useState, type ChangeEvent, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import { AccountCreatedButSignInFailedError } from "../context/AuthErrors";
 import { getErrorMessage } from "../api/client";
 
 export default function Signup() {
   const { signup } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [form, setForm] = useState({ name: "", email: "", password: "" });
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -23,9 +25,20 @@ export default function Signup() {
     setSubmitting(true);
     try {
       await signup(form.name, form.email, form.password);
-      navigate("/");
+      const from = location.state?.from;
+      const destination =
+        typeof from?.pathname === "string" &&
+        from.pathname.startsWith("/") &&
+        !from.pathname.startsWith("//")
+          ? { pathname: from.pathname, search: from.search ?? "", hash: from.hash ?? "" }
+          : "/";
+      navigate(destination, { replace: true });
     } catch (err: unknown) {
-      setError(getErrorMessage(err));
+      setError(
+        err instanceof AccountCreatedButSignInFailedError
+          ? err.message
+          : getErrorMessage(err),
+      );
     } finally {
       setSubmitting(false);
     }
@@ -42,7 +55,9 @@ export default function Signup() {
       <label htmlFor="password">Password</label>
       <input id="password" name="password" type="password" value={form.password} onChange={onChange} required />
       <button type="submit" disabled={submitting}>{submitting ? "Creating..." : "Create account"}</button>
-      <p className="auth-footer">Already registered? <Link to="/login">Log in</Link></p>
+      <p className="auth-footer">
+        Already registered? <Link to="/login" state={location.state}>Log in</Link>
+      </p>
     </form>
   );
 }

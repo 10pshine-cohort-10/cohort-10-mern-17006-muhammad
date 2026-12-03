@@ -11,7 +11,16 @@ client.interceptors.request.use((config) => {
 client.interceptors.response.use(
   (res) => res,
   (err: AxiosError<{ message?: string }>) => {
-    if (err.response?.status === 401 && localStorage.getItem("token")) {
+    const requestUrl = err.config?.url?.split("?")[0] ?? "";
+    const requestAuthorization = err.config?.headers?.get("Authorization");
+    const activeToken = localStorage.getItem("token");
+
+    if (
+      err.response?.status === 401 &&
+      !requestUrl.endsWith("/auth/login") &&
+      activeToken &&
+      requestAuthorization === `Bearer ${activeToken}`
+    ) {
       localStorage.removeItem("token");
       window.location.assign("/login");
     }

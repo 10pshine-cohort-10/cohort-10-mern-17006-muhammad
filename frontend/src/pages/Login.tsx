@@ -1,11 +1,12 @@
 import { useState, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { getErrorMessage } from "../api/client";
 
 export default function Login() {
   const { login } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -17,7 +18,14 @@ export default function Login() {
     setSubmitting(true);
     try {
       await login(email, password);
-      navigate("/");
+      const from = location.state?.from;
+      const destination =
+        typeof from?.pathname === "string" &&
+        from.pathname.startsWith("/") &&
+        !from.pathname.startsWith("//")
+          ? { pathname: from.pathname, search: from.search ?? "", hash: from.hash ?? "" }
+          : "/";
+      navigate(destination, { replace: true });
     } catch (err: unknown) {
       setError(getErrorMessage(err));
     } finally {
@@ -34,7 +42,9 @@ export default function Login() {
       <label htmlFor="password">Password</label>
       <input id="password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
       <button type="submit" disabled={submitting}>{submitting ? "Logging in..." : "Log in"}</button>
-      <p className="auth-footer">No account? <Link to="/signup">Sign up</Link></p>
+      <p className="auth-footer">
+        No account? <Link to="/signup" state={location.state}>Sign up</Link>
+      </p>
     </form>
   );
 }
