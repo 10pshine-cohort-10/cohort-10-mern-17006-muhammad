@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { AccountCreatedButSignInFailedError } from "../context/AuthErrors";
 import { getErrorMessage } from "../api/client";
+import type { RedirectState } from "../types/navigation";
 
 export default function Signup() {
   const { signup } = useAuth();
@@ -25,7 +26,8 @@ export default function Signup() {
     setSubmitting(true);
     try {
       await signup(form.name, form.email, form.password);
-      const from = location.state?.from;
+      const redirectState = location.state as RedirectState | null;
+      const from = redirectState?.from;
       const destination =
         typeof from?.pathname === "string" &&
         from.pathname.startsWith("/") &&

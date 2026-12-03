@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { getErrorMessage } from "../api/client";
+import type { RedirectState } from "../types/navigation";
 
 export default function Login() {
   const { login } = useAuth();
@@ -18,7 +19,8 @@ export default function Login() {
     setSubmitting(true);
     try {
       await login(email, password);
-      const from = location.state?.from;
+      const redirectState = location.state as RedirectState | null;
+      const from = redirectState?.from;
       const destination =
         typeof from?.pathname === "string" &&
         from.pathname.startsWith("/") &&
