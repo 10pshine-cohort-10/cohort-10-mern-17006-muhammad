@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { CalendarDays, Pencil, Trash2 } from "lucide-react";
 import type { Note } from "../types/note";
 import { stripHtml } from "../utils/html";
 
@@ -33,7 +34,11 @@ export default function NoteCard({ note, onDelete }: NoteCardProps) {
           className="muted note-card-updated"
           aria-label={`View ${note.title}`}
         >
-          Updated {new Date(note.updatedAt).toLocaleString()}
+          <CalendarDays size={13} aria-hidden="true" />
+          {new Date(note.updatedAt).toLocaleDateString(undefined, {
+            month: "short",
+            day: "numeric",
+          })}
         </Link>
         <div className="row">
           <Link
@@ -41,6 +46,7 @@ export default function NoteCard({ note, onDelete }: NoteCardProps) {
             className="btn-link btn-secondary btn-sm"
             aria-label={`Edit ${note.title}`}
           >
+            <Pencil size={13} aria-hidden="true" />
             Edit
           </Link>
           <button
@@ -49,6 +55,7 @@ export default function NoteCard({ note, onDelete }: NoteCardProps) {
             aria-label={`Delete ${note.title}`}
             onClick={() => onDelete(note.id)}
           >
+            <Trash2 size={13} aria-hidden="true" />
             Delete
           </button>
         </div>

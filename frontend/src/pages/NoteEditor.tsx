@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { ArrowLeft, Check } from "lucide-react";
 import client, { getErrorMessage } from "../api/client";
 import RichTextEditor from "../components/RichTextEditor";
 import type { NoteResponse } from "../types/note";
@@ -84,7 +85,12 @@ export default function NoteEditor() {
   return (
     <form className="card editor-shell" onSubmit={handleSave}>
       <div className="editor-header">
+        <Link to="/" className="btn-link btn-secondary btn-sm">
+          <ArrowLeft size={15} aria-hidden="true" />
+          All notes
+        </Link>
         <h1>{id ? "Edit note" : "New note"}</h1>
+        <p className="editor-kicker">Give this thought a title, then let it take shape.</p>
         {error && (
           <p role="alert" className="error">
             {error}
@@ -110,6 +116,7 @@ export default function NoteEditor() {
           Cancel
         </button>
         <button type="submit" disabled={saving || Boolean(id && loadedNoteId !== id)}>
+          {!saving && <Check size={16} aria-hidden="true" />}
           {saving ? "Saving..." : "Save"}
         </button>
       </div>

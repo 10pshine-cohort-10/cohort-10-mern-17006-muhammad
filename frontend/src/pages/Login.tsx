@@ -1,8 +1,10 @@
 import { useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { ArrowRight } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { getErrorMessage } from "../api/client";
 import type { RedirectState } from "../types/navigation";
+import Brand from "../components/Brand";
 
 export default function Login() {
   const { login } = useAuth();
@@ -36,17 +38,33 @@ export default function Login() {
   };
 
   return (
-    <form className="card auth-form" onSubmit={handleSubmit}>
-      <h1>Log in</h1>
-      {error && <p role="alert" className="error">{error}</p>}
-      <label htmlFor="email">Email</label>
-      <input id="email" type="email" value={email} onChange={(e) => { setEmail(e.target.value); setError(""); }} required />
-      <label htmlFor="password">Password</label>
-      <input id="password" type="password" value={password} onChange={(e) => { setPassword(e.target.value); setError(""); }} required />
-      <button type="submit" disabled={submitting}>{submitting ? "Logging in..." : "Log in"}</button>
-      <p className="auth-footer">
-        No account? <Link to="/signup" state={location.state}>Sign up</Link>
-      </p>
-    </form>
+    <div className="auth-page">
+      <aside className="auth-aside">
+        <Brand />
+        <div className="auth-message">
+          <h2>Keep the good ideas close.</h2>
+          <p>Capture the little sparks, plans, and passing thoughts that make up your day.</p>
+        </div>
+        <p className="auth-aside-footer">A little more clarity, one note at a time.</p>
+      </aside>
+      <main className="auth-main">
+        <form className="card auth-form" onSubmit={handleSubmit}>
+          <h1>Welcome back</h1>
+          <p className="auth-intro">Pick up right where your thoughts left off.</p>
+          {error && <p role="alert" className="error">{error}</p>}
+          <label htmlFor="email">Email address</label>
+          <input id="email" type="email" autoComplete="email" value={email} onChange={(e) => { setEmail(e.target.value); setError(""); }} required />
+          <label htmlFor="password">Password</label>
+          <input id="password" type="password" autoComplete="current-password" value={password} onChange={(e) => { setPassword(e.target.value); setError(""); }} required />
+          <button type="submit" disabled={submitting}>
+            {submitting ? "Logging in..." : "Log in"}
+            {!submitting && <ArrowRight size={16} aria-hidden="true" />}
+          </button>
+          <p className="auth-footer">
+            New to Notes? <Link to="/signup" state={location.state}>Create an account</Link>
+          </p>
+        </form>
+      </main>
+    </div>
   );
 }
