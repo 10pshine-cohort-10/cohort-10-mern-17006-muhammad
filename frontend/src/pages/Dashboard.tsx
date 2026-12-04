@@ -15,19 +15,24 @@ export default function Dashboard() {
   const [query, setQuery] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const [noteToDelete, setNoteToDelete] = useState<Note | null>(null);
+  const [deleteError, setDeleteError] = useState("");
+  const [deleting, setDeleting] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  const latestRequest = useRef(0);
 
   const loadNotes = useCallback(async (search: string) => {
+    const requestId = ++latestRequest.current;
     try {
       setError("");
       const { data } = await client.get<NotesResponse>("/notes", {
         params: search ? { q: search } : {},
       });
-      setNotes(data.notes);
+      if (requestId === latestRequest.current) setNotes(data.notes);
     } catch (err) {
-      setError(getErrorMessage(err));
+      if (requestId === latestRequest.current) setError(getErrorMessage(err));
     } finally {
-      setLoading(false);
+      if (requestId === latestRequest.current) setLoading(false);
     }
   }, []);
 
@@ -36,14 +41,45 @@ export default function Dashboard() {
     return () => window.clearTimeout(timer);
   }, [query, loadNotes]);
 
-  const handleDelete = async (id: string) => {
-    if (!window.confirm("Delete this note?")) return;
+  const handleDelete = (id: string) => {
+    const note = notes.find((item) => item.id === id);
+    if (!note) return;
+    setDeleteError("");
+    setNoteToDelete(note);
+  };
+
+  const confirmDelete = async () => {
+    if (!noteToDelete || deleting) return;
+    setDeleting(true);
+    setDeleteError("");
     try {
-      await client.delete(`/notes/${id}`);
-      setNotes((previous) => previous.filter((note) => note.id !== id));
+      await client.delete(`/notes/${noteToDelete.id}`);
+      setNotes((previous) =>
+        previous.filter((note) => note.id !== noteToDelete.id),
+      );
+      setNoteToDelete(null);
     } catch (err) {
-      setError(getErrorMessage(err));
+      setDeleteError(getErrorMessage(err));
+    } finally {
+      setDeleting(false);
     }
+  };
+
+  useEffect(() => {
+    if (!noteToDelete || deleting) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setNoteToDelete(null);
+        setDeleteError("");
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [noteToDelete, deleting]);
+
+  const cancelDelete = () => {
+    setNoteToDelete(null);
+    setDeleteError("");
   };
 
   const handleExport = async () => {
@@ -61,8 +97,10 @@ export default function Dashboard() {
       const anchor = document.createElement("a");
       anchor.href = url;
       anchor.download = "notes-export.json";
+      document.body.appendChild(anchor);
       anchor.click();
-      URL.revokeObjectURL(url);
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (err) {
       setError(getErrorMessage(err));
     }
@@ -87,7 +125,13 @@ export default function Dashboard() {
       await client.post("/notes/import", { notes: payload });
       await loadNotes(query);
     } catch (err) {
-      setError(err instanceof Error ? err.message : getErrorMessage(err));
+      const message =
+        err instanceof SyntaxError
+          ? "Import file must contain valid JSON"
+          : err instanceof Error && err.message === "Import file must contain a notes array"
+            ? err.message
+            : getErrorMessage(err);
+      setError(message);
     } finally {
       event.target.value = "";
     }
@@ -148,6 +192,45 @@ export default function Dashboard() {
           {notes.map((note) => (
             <NoteCard key={note.id} note={note} onDelete={handleDelete} />
           ))}
+        </div>
+      )}
+      {noteToDelete && (
+        <div className="confirm-backdrop">
+          <section
+            className="card confirm-dialog"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="delete-note-title"
+            aria-describedby="delete-note-description"
+          >
+            <h2 id="delete-note-title">Delete note?</h2>
+            <p id="delete-note-description">
+              Are you sure you want to delete "{noteToDelete.title}"? This
+              cannot be undone.
+            </p>
+            {deleteError && (
+              <p role="alert" className="error">{deleteError}</p>
+            )}
+            <div className="confirm-actions">
+              <button
+                type="button"
+                className="secondary"
+                onClick={cancelDelete}
+                disabled={deleting}
+                autoFocus
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="danger"
+                onClick={() => void confirmDelete()}
+                disabled={deleting}
+              >
+                {deleting ? "Deleting..." : "Delete note"}
+              </button>
+            </div>
+          </section>
         </div>
       )}
     </section>

@@ -1,4 +1,5 @@
-import { EditorContent, useEditor } from "@tiptap/react";
+import { useEffect } from "react";
+import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 
 interface RichTextEditorProps {
@@ -17,6 +18,7 @@ function EditorButton({ label, active, action }: EditorButtonProps) {
     <button
       type="button"
       className={active ? "active" : ""}
+      aria-pressed={active}
       onClick={action}
     >
       {label}
@@ -30,52 +32,78 @@ export default function RichTextEditor({ value, onChange }: RichTextEditorProps)
     content: value,
     onUpdate: ({ editor: updatedEditor }) => onChange(updatedEditor.getHTML()),
   });
+  const toolbarState = useEditorState({
+    editor,
+    selector: ({ editor: currentEditor }) => {
+      const isMarkActive = (mark: "bold" | "italic") =>
+        currentEditor.isActive(mark) ||
+        currentEditor.state.storedMarks?.some(
+          (storedMark) => storedMark.type.name === mark,
+        ) === true;
+
+      return {
+        bold: isMarkActive("bold"),
+        italic: isMarkActive("italic"),
+        heading1: currentEditor.isActive("heading", { level: 1 }),
+        heading2: currentEditor.isActive("heading", { level: 2 }),
+        bulletList: currentEditor.isActive("bulletList"),
+        orderedList: currentEditor.isActive("orderedList"),
+        blockquote: currentEditor.isActive("blockquote"),
+        codeBlock: currentEditor.isActive("codeBlock"),
+      };
+    },
+  });
+
+  useEffect(() => {
+    if (editor && editor.getHTML() !== value) {
+      editor.commands.setContent(value, { emitUpdate: false });
+    }
+  }, [editor, value]);
 
   if (!editor) return null;
 
   const run = () => editor.chain().focus();
-
   return (
     <div className="editor">
       <div className="toolbar">
         <EditorButton
           label="B"
-          active={editor.isActive("bold")}
+          active={toolbarState.bold}
           action={() => run().toggleBold().run()}
         />
         <EditorButton
           label="I"
-          active={editor.isActive("italic")}
+          active={toolbarState.italic}
           action={() => run().toggleItalic().run()}
         />
         <EditorButton
           label="H1"
-          active={editor.isActive("heading", { level: 1 })}
+          active={toolbarState.heading1}
           action={() => run().toggleHeading({ level: 1 }).run()}
         />
         <EditorButton
           label="H2"
-          active={editor.isActive("heading", { level: 2 })}
+          active={toolbarState.heading2}
           action={() => run().toggleHeading({ level: 2 }).run()}
         />
         <EditorButton
           label="List"
-          active={editor.isActive("bulletList")}
+          active={toolbarState.bulletList}
           action={() => run().toggleBulletList().run()}
         />
         <EditorButton
           label="1. List"
-          active={editor.isActive("orderedList")}
+          active={toolbarState.orderedList}
           action={() => run().toggleOrderedList().run()}
         />
         <EditorButton
           label="Quote"
-          active={editor.isActive("blockquote")}
+          active={toolbarState.blockquote}
           action={() => run().toggleBlockquote().run()}
         />
         <EditorButton
           label="Code"
-          active={editor.isActive("codeBlock")}
+          active={toolbarState.codeBlock}
           action={() => run().toggleCodeBlock().run()}
         />
       </div>
