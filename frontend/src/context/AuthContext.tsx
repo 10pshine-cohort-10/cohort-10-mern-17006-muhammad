@@ -97,8 +97,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const login = async (email: string, password: string) => {
+    const version = sessionVersion.current;
     const { data } = await client.post<AuthResponse>("/auth/login", { email, password });
-    saveSession(data);
+    if (version === sessionVersion.current) saveSession(data);
   };
 
   const signup = async (name: string, email: string, password: string) => {

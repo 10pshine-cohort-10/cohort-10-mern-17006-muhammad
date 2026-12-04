@@ -54,6 +54,8 @@ export default function Dashboard() {
     setDeleteError("");
     try {
       await client.delete(`/notes/${noteToDelete.id}`);
+      latestRequest.current += 1;
+      setLoading(false);
       setNotes((previous) =>
         previous.filter((note) => note.id !== noteToDelete.id),
       );
@@ -184,7 +186,9 @@ export default function Dashboard() {
       ) : notes.length === 0 ? (
         <div className="card center">
           <p className="muted">
-            No notes yet. Create your first note to get started.
+            {query.trim()
+              ? "No notes found. Try a different search."
+              : "No notes yet. Create your first note to get started."}
           </p>
         </div>
       ) : (

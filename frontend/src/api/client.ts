@@ -18,6 +18,7 @@ client.interceptors.response.use(
     if (
       err.response?.status === 401 &&
       !requestUrl.endsWith("/auth/login") &&
+      !requestUrl.endsWith("/auth/me") &&
       activeToken &&
       requestAuthorization === `Bearer ${activeToken}`
     ) {
