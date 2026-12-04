@@ -17,7 +17,13 @@ export default function NoteEditor() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (!id) return;
+    if (!id) {
+      setTitle("");
+      setContent("");
+      setLoadedNoteId(null);
+      setError("");
+      return;
+    }
     let active = true;
     setLoading(true);
     setError("");

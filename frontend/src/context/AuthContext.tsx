@@ -48,10 +48,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const sessionVersion = useRef(0);
 
   const restoreSession = async () => {
+    const version = ++sessionVersion.current;
     const token = localStorage.getItem("token");
     if (!token) return;
 
-    const version = sessionVersion.current;
     try {
       const { data } = await client.get<AuthMeResponse>("/auth/me");
       if (version === sessionVersion.current) {
@@ -79,6 +79,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const retryRestore = async () => {
     if (!localStorage.getItem("token")) {
+      sessionVersion.current += 1;
       setUser(null);
       setSessionStatus("unauthenticated");
       setLoading(false);
@@ -103,10 +104,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const signup = async (name: string, email: string, password: string) => {
+    const version = sessionVersion.current;
     await client.post("/auth/register", { name, email, password });
     try {
       const { data } = await client.post<AuthResponse>("/auth/login", { email, password });
-      saveSession(data);
+      if (version === sessionVersion.current) saveSession(data);
     } catch {
       throw new AccountCreatedButSignInFailedError();
     }

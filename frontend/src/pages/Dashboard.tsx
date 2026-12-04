@@ -10,6 +10,21 @@ interface ExportResponse {
   complete: boolean;
 }
 
+type ImportNote = Pick<Note, "title" | "content">;
+
+function isImportNote(value: unknown): value is ImportNote {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return false;
+  }
+  if (!("title" in value) || !("content" in value)) return false;
+  return (
+    typeof value.title === "string" &&
+    value.title.trim().length > 0 &&
+    value.title.trim().length <= 200 &&
+    typeof value.content === "string"
+  );
+}
+
 export default function Dashboard() {
   const [notes, setNotes] = useState<Note[]>([]);
   const [query, setQuery] = useState("");
@@ -115,7 +130,7 @@ export default function Dashboard() {
       setError("");
       const text = await file.text();
       const parsed: unknown = JSON.parse(text);
-      const payload = Array.isArray(parsed)
+      const candidates: unknown[] | undefined = Array.isArray(parsed)
         ? parsed
         : typeof parsed === "object" &&
             parsed !== null &&
@@ -123,14 +138,23 @@ export default function Dashboard() {
             Array.isArray(parsed.notes)
           ? parsed.notes
           : undefined;
-      if (!payload) throw new Error("Import file must contain a notes array");
+      if (!candidates) throw new Error("Import file must contain a notes array");
+      if (!candidates.every(isImportNote)) {
+        throw new Error("Import file contains an invalid note");
+      }
+      const payload: ImportNote[] = candidates.map(({ title, content }) => ({
+        title: title.trim(),
+        content,
+      }));
       await client.post("/notes/import", { notes: payload });
       await loadNotes(query);
     } catch (err) {
       const message =
         err instanceof SyntaxError
           ? "Import file must contain valid JSON"
-          : err instanceof Error && err.message === "Import file must contain a notes array"
+          : err instanceof Error &&
+              (err.message === "Import file must contain a notes array" ||
+                err.message === "Import file contains an invalid note")
             ? err.message
             : getErrorMessage(err);
       setError(message);

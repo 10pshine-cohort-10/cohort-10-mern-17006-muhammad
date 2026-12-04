@@ -8,5 +8,5 @@ const noteSchema = Joi.object({
 export const noteInputSchema = noteSchema;
 
 export const notesImportSchema = Joi.object({
-  notes: Joi.array().items(noteSchema).required(),
+  notes: Joi.array().items(noteSchema.optional()).required(),
 }).required();

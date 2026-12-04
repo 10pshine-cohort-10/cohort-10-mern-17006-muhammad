@@ -5,6 +5,7 @@ import Login from "./pages/Login";
 import Signup from "./pages/Signup";
 import Dashboard from "./pages/Dashboard";
 import NoteEditor from "./pages/NoteEditor";
+import NoteView from "./pages/NoteView";
 import Profile from "./pages/Profile";
 
 export default function App() {
@@ -17,6 +18,7 @@ export default function App() {
           <Route path="/" element={<Dashboard />} />
           <Route path="/notes/new" element={<NoteEditor />} />
           <Route path="/notes/:id" element={<NoteEditor />} />
+          <Route path="/notes/:id/view" element={<NoteView />} />
           <Route path="/profile" element={<Profile />} />
         </Route>
       </Route>
