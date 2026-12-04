@@ -124,3 +124,17 @@ button.secondary:hover:not(:disabled) { background: #f8f9fa; }
 .editor-body .tiptap { min-height: 236px; outline: none; }
 .editor-body .tiptap p:first-child { margin-top: 0; }
 .editor-actions { justify-content: flex-end; margin-top: 16px; }
+
+.confirm-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(15, 23, 42, 0.48);
+}
+.confirm-dialog { width: min(100%, 420px); }
+.confirm-dialog h2 { margin: 0 0 8px; font-size: 1.2rem; }
+.confirm-dialog p { margin: 0 0 16px; }
+.confirm-actions { display: flex; justify-content: flex-end; gap: 8px; }
