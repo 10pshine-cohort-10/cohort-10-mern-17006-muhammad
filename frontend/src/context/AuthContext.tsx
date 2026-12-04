@@ -31,6 +31,7 @@ interface AuthContextValue {
   user: User | null;
   loading: boolean;
   sessionStatus: SessionStatus;
+  hasLoggedOut: boolean;
   retryRestore: () => Promise<void>;
   login: (email: string, password: string) => Promise<void>;
   signup: (name: string, email: string, password: string) => Promise<void>;
@@ -45,6 +46,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [sessionStatus, setSessionStatus] = useState<SessionStatus>(() =>
     localStorage.getItem("token") ? "loading" : "unauthenticated",
   );
+  const [hasLoggedOut, setHasLoggedOut] = useState(false);
   const sessionVersion = useRef(0);
 
   const restoreSession = async () => {
@@ -90,6 +92,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const saveSession = ({ token, user: u }: AuthResponse) => {
     sessionVersion.current += 1;
+    setHasLoggedOut(false);
     localStorage.setItem("token", token);
     setUser(u);
     setSessionStatus("authenticated");
@@ -116,6 +119,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     localStorage.removeItem("token");
     setUser(null);
     setSessionStatus("unauthenticated");
+    setHasLoggedOut(true);
     setLoading(false);
   };
 
@@ -125,6 +129,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         user,
         loading,
         sessionStatus,
+        hasLoggedOut,
         retryRestore,
         login,
         signup,

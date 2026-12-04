@@ -104,7 +104,7 @@ export async function register(input: RegisterInput): Promise<void> {
         'code' in error &&
         error.code === 11000
       ) {
-        return;
+        throw new AppError('An account with this email already exists', 409);
       }
       throw error;
     }

@@ -2,7 +2,7 @@ import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 
 export default function ProtectedRoute() {
-  const { user, loading, sessionStatus, retryRestore } = useAuth();
+  const { user, loading, sessionStatus, hasLoggedOut, retryRestore } = useAuth();
   const location = useLocation();
 
   if (loading) return <p className="center">Loading...</p>;
@@ -15,5 +15,11 @@ export default function ProtectedRoute() {
       </div>
     );
   }
-  return <Navigate to="/login" state={{ from: location }} replace />;
+  return (
+    <Navigate
+      to="/login"
+      state={hasLoggedOut ? null : { from: location }}
+      replace
+    />
+  );
 }
