@@ -1,8 +1,93 @@
+import { useEffect, useState, type FormEvent } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+import client, { getErrorMessage } from "../api/client";
+import RichTextEditor from "../components/RichTextEditor";
+import type { NoteResponse } from "../types/note";
+import { sanitize } from "../utils/html";
+
 export default function NoteEditor() {
+  const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
+  const [title, setTitle] = useState("");
+  const [content, setContent] = useState("");
+  const [loading, setLoading] = useState(Boolean(id));
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!id) return;
+    let active = true;
+    client
+      .get<NoteResponse>(`/notes/${id}`)
+      .then(({ data }) => {
+        if (!active) return;
+        setTitle(data.note.title);
+        setContent(sanitize(data.note.content));
+      })
+      .catch((err: unknown) => {
+        if (active) setError(getErrorMessage(err));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [id]);
+
+  const handleSave = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!title.trim()) {
+      setError("Title is required");
+      return;
+    }
+    setSaving(true);
+    setError("");
+    try {
+      const body = { title: title.trim(), content };
+      if (id) await client.put(`/notes/${id}`, body);
+      else await client.post("/notes", body);
+      navigate("/");
+    } catch (err) {
+      setError(getErrorMessage(err));
+      setSaving(false);
+    }
+  };
+
+  if (loading) return <p className="center">Loading...</p>;
+
   return (
-    <section>
-      <h1>Note editor</h1>
-      <p>The rich text editor is coming soon.</p>
-    </section>
+    <form className="card editor-shell" onSubmit={handleSave}>
+      <div className="editor-header">
+        <h1>{id ? "Edit note" : "New note"}</h1>
+        {error && (
+          <p role="alert" className="error">
+            {error}
+          </p>
+        )}
+        <input
+          type="text"
+          className="title-input"
+          placeholder="Note title"
+          value={title}
+          onChange={(event) => setTitle(event.target.value)}
+        />
+      </div>
+
+      <RichTextEditor value={content} onChange={setContent} />
+
+      <div className="editor-actions">
+        <button
+          type="button"
+          className="secondary"
+          onClick={() => navigate("/")}
+        >
+          Cancel
+        </button>
+        <button type="submit" disabled={saving}>
+          {saving ? "Saving..." : "Save"}
+        </button>
+      </div>
+    </form>
   );
 }
