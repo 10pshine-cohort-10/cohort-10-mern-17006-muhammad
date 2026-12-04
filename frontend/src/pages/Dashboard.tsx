@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
 import { Link } from "react-router-dom";
+import { Download, FileText, Plus, Search, Upload } from "lucide-react";
 import client, { getErrorMessage } from "../api/client";
 import NoteCard from "../components/NoteCard";
 import type { Note, NotesResponse } from "../types/note";
@@ -166,21 +167,31 @@ export default function Dashboard() {
   return (
     <section>
       <div className="dashboard-header">
-        <h1>My Notes</h1>
+        <div>
+          <p className="eyebrow">A little space to think</p>
+          <h1>Your notes</h1>
+          <p className="dashboard-subtitle">All the thoughts you’ve saved, in one place.</p>
+        </div>
         <Link to="/notes/new" className="btn-link">
-          + New Note
+          <Plus size={17} aria-hidden="true" />
+          New note
         </Link>
       </div>
 
       <div className="toolbar-bar">
-        <input
-          type="search"
-          className="search-input"
-          placeholder="Search notes..."
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-        />
+        <label className="search-wrap">
+          <Search size={17} aria-hidden="true" />
+          <input
+            type="search"
+            className="search-input"
+            placeholder="Search your notes..."
+            aria-label="Search your notes"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+        </label>
         <button type="button" className="secondary" onClick={handleExport}>
+          <Download size={16} aria-hidden="true" />
           Export
         </button>
         <button
@@ -188,6 +199,7 @@ export default function Dashboard() {
           className="secondary"
           onClick={() => fileInput.current?.click()}
         >
+          <Upload size={16} aria-hidden="true" />
           Import
         </button>
         <input
@@ -208,19 +220,32 @@ export default function Dashboard() {
       {loading ? (
         <p className="center">Loading...</p>
       ) : notes.length === 0 ? (
-        <div className="card center">
-          <p className="muted">
+        <div className="card empty-state">
+          <div className="empty-state-icon" aria-hidden="true">
+            <FileText size={25} />
+          </div>
+          <h2>{query.trim() ? "No notes found" : "Your page is still blank"}</h2>
+          <p>
             {query.trim()
-              ? "No notes found. Try a different search."
-              : "No notes yet. Create your first note to get started."}
+              ? "Try another search, or clear the search field to see all your notes."
+              : "Start with a thought, a reminder, or something you want to remember."}
           </p>
+          {!query.trim() && (
+            <Link to="/notes/new" className="btn-link">
+              <Plus size={17} aria-hidden="true" />
+              Create your first note
+            </Link>
+          )}
         </div>
       ) : (
-        <div className="notes-grid">
-          {notes.map((note) => (
-            <NoteCard key={note.id} note={note} onDelete={handleDelete} />
-          ))}
-        </div>
+        <>
+          <p className="notes-meta">{notes.length} {notes.length === 1 ? "note" : "notes"}</p>
+          <div className="notes-grid">
+            {notes.map((note) => (
+              <NoteCard key={note.id} note={note} onDelete={handleDelete} />
+            ))}
+          </div>
+        </>
       )}
       {noteToDelete && (
         <div className="confirm-backdrop">

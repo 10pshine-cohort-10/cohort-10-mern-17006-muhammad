@@ -1,9 +1,11 @@
 import { useState, type ChangeEvent, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { ArrowRight } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { AccountCreatedButSignInFailedError } from "../context/AuthErrors";
 import { getErrorMessage } from "../api/client";
 import type { RedirectState } from "../types/navigation";
+import Brand from "../components/Brand";
 
 export default function Signup() {
   const { signup } = useAuth();
@@ -49,19 +51,35 @@ export default function Signup() {
   };
 
   return (
-    <form className="card auth-form" onSubmit={handleSubmit}>
-      <h1>Sign up</h1>
-      {error && <p role="alert" className="error">{error}</p>}
-      <label htmlFor="name">Name</label>
-      <input id="name" name="name" value={form.name} onChange={onChange} required />
-      <label htmlFor="email">Email</label>
-      <input id="email" name="email" type="email" value={form.email} onChange={onChange} required />
-      <label htmlFor="password">Password</label>
-      <input id="password" name="password" type="password" value={form.password} onChange={onChange} required />
-      <button type="submit" disabled={submitting}>{submitting ? "Creating..." : "Create account"}</button>
-      <p className="auth-footer">
-        Already registered? <Link to="/login" state={location.state}>Log in</Link>
-      </p>
-    </form>
+    <div className="auth-page">
+      <aside className="auth-aside">
+        <Brand />
+        <div className="auth-message">
+          <h2>Keep the good ideas close.</h2>
+          <p>Capture the little sparks, plans, and passing thoughts that make up your day.</p>
+        </div>
+        <p className="auth-aside-footer">A little more clarity, one note at a time.</p>
+      </aside>
+      <main className="auth-main">
+        <form className="card auth-form" onSubmit={handleSubmit}>
+          <h1>Create your space</h1>
+          <p className="auth-intro">A few details and you’re ready to start.</p>
+          {error && <p role="alert" className="error">{error}</p>}
+          <label htmlFor="name">Your name</label>
+          <input id="name" name="name" autoComplete="name" value={form.name} onChange={onChange} required />
+          <label htmlFor="email">Email address</label>
+          <input id="email" name="email" type="email" autoComplete="email" value={form.email} onChange={onChange} required />
+          <label htmlFor="password">Password</label>
+          <input id="password" name="password" type="password" autoComplete="new-password" value={form.password} onChange={onChange} required />
+          <button type="submit" disabled={submitting}>
+            {submitting ? "Creating..." : "Create account"}
+            {!submitting && <ArrowRight size={16} aria-hidden="true" />}
+          </button>
+          <p className="auth-footer">
+            Already have an account? <Link to="/login" state={location.state}>Log in</Link>
+          </p>
+        </form>
+      </main>
+    </div>
   );
 }

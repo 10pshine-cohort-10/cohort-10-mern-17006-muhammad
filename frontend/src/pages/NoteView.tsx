@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import { ArrowLeft, CalendarDays } from "lucide-react";
 import client, { getErrorMessage } from "../api/client";
 import type { NoteResponse } from "../types/note";
 import { sanitize } from "../utils/html";
@@ -51,10 +52,12 @@ export default function NoteView() {
     <article className="card note-view">
       <header className="note-view-header">
         <Link to="/" className="btn-link btn-secondary">
+          <ArrowLeft size={16} aria-hidden="true" />
           Back to notes
         </Link>
         <h1>{note.title}</h1>
         <p className="muted">
+          <CalendarDays size={14} aria-hidden="true" />
           Updated {new Date(note.updatedAt).toLocaleString()}
         </p>
       </header>

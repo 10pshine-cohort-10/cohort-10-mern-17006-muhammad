@@ -1,4 +1,14 @@
-import { useEffect } from "react";
+import { useEffect, type ReactNode } from "react";
+import {
+  Bold,
+  Code2,
+  Heading1,
+  Heading2,
+  Italic,
+  List,
+  ListOrdered,
+  Quote,
+} from "lucide-react";
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 
@@ -9,19 +19,22 @@ interface RichTextEditorProps {
 
 interface EditorButtonProps {
   label: string;
+  icon: ReactNode;
   active: boolean;
   action: () => void;
 }
 
-function EditorButton({ label, active, action }: EditorButtonProps) {
+function EditorButton({ label, icon, active, action }: EditorButtonProps) {
   return (
     <button
       type="button"
       className={active ? "active" : ""}
+      aria-label={label}
       aria-pressed={active}
+      title={label}
       onClick={action}
     >
-      {label}
+      {icon}
     </button>
   );
 }
@@ -68,41 +81,49 @@ export default function RichTextEditor({ value, onChange }: RichTextEditorProps)
       <div className="toolbar">
         <EditorButton
           label="B"
+          icon={<Bold size={16} aria-hidden="true" />}
           active={toolbarState.bold}
           action={() => run().toggleBold().run()}
         />
         <EditorButton
-          label="I"
+          label="Italic"
+          icon={<Italic size={16} aria-hidden="true" />}
           active={toolbarState.italic}
           action={() => run().toggleItalic().run()}
         />
         <EditorButton
-          label="H1"
+          label="Heading 1"
+          icon={<Heading1 size={17} aria-hidden="true" />}
           active={toolbarState.heading1}
           action={() => run().toggleHeading({ level: 1 }).run()}
         />
         <EditorButton
-          label="H2"
+          label="Heading 2"
+          icon={<Heading2 size={17} aria-hidden="true" />}
           active={toolbarState.heading2}
           action={() => run().toggleHeading({ level: 2 }).run()}
         />
         <EditorButton
-          label="List"
+          label="Bulleted list"
+          icon={<List size={16} aria-hidden="true" />}
           active={toolbarState.bulletList}
           action={() => run().toggleBulletList().run()}
         />
         <EditorButton
-          label="1. List"
+          label="Numbered list"
+          icon={<ListOrdered size={16} aria-hidden="true" />}
           active={toolbarState.orderedList}
           action={() => run().toggleOrderedList().run()}
         />
         <EditorButton
           label="Quote"
+          icon={<Quote size={16} aria-hidden="true" />}
           active={toolbarState.blockquote}
           action={() => run().toggleBlockquote().run()}
         />
         <EditorButton
-          label="Code"
+          label="Code block"
+          icon={<Code2 size={16} aria-hidden="true" />}
           active={toolbarState.codeBlock}
           action={() => run().toggleCodeBlock().run()}
         />
