@@ -40,9 +40,9 @@ export default function Login() {
       <h1>Log in</h1>
       {error && <p role="alert" className="error">{error}</p>}
       <label htmlFor="email">Email</label>
-      <input id="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+      <input id="email" type="email" value={email} onChange={(e) => { setEmail(e.target.value); setError(""); }} required />
       <label htmlFor="password">Password</label>
-      <input id="password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+      <input id="password" type="password" value={password} onChange={(e) => { setPassword(e.target.value); setError(""); }} required />
       <button type="submit" disabled={submitting}>{submitting ? "Logging in..." : "Log in"}</button>
       <p className="auth-footer">
         No account? <Link to="/signup" state={location.state}>Sign up</Link>
