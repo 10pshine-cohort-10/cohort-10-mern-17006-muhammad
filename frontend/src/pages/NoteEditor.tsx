@@ -11,18 +11,23 @@ export default function NoteEditor() {
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
   const [loading, setLoading] = useState(Boolean(id));
+  const [loadedNoteId, setLoadedNoteId] = useState<string | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
     if (!id) return;
     let active = true;
+    setLoading(true);
+    setError("");
     client
       .get<NoteResponse>(`/notes/${id}`)
       .then(({ data }) => {
         if (!active) return;
         setTitle(data.note.title);
         setContent(sanitize(data.note.content));
+        setLoadedNoteId(id);
       })
       .catch((err: unknown) => {
         if (active) setError(getErrorMessage(err));
@@ -33,10 +38,11 @@ export default function NoteEditor() {
     return () => {
       active = false;
     };
-  }, [id]);
+  }, [id, loadAttempt]);
 
   const handleSave = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (id && loadedNoteId !== id) return;
     if (!title.trim()) {
       setError("Title is required");
       return;
@@ -54,7 +60,20 @@ export default function NoteEditor() {
     }
   };
 
-  if (loading) return <p className="center">Loading...</p>;
+  if (id && loadedNoteId !== id) {
+    if (loading) return <p className="center">Loading...</p>;
+    return (
+      <div className="card center">
+        <p role="alert" className="error">{error || "Unable to load this note."}</p>
+        <button type="button" onClick={() => setLoadAttempt((attempt) => attempt + 1)}>
+          Retry
+        </button>
+        <button type="button" className="secondary" onClick={() => navigate("/")}>
+          Cancel
+        </button>
+      </div>
+    );
+  }
 
   return (
     <form className="card editor-shell" onSubmit={handleSave}>
@@ -84,7 +103,7 @@ export default function NoteEditor() {
         >
           Cancel
         </button>
-        <button type="submit" disabled={saving}>
+        <button type="submit" disabled={saving || Boolean(id && loadedNoteId !== id)}>
           {saving ? "Saving..." : "Save"}
         </button>
       </div>
