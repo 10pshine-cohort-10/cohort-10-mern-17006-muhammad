@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, CalendarDays } from "lucide-react";
+import { ArrowLeft, CalendarDays, Pencil } from "lucide-react";
 import client, { getErrorMessage } from "../api/client";
 import type { NoteResponse } from "../types/note";
-import { sanitize } from "../utils/html";
+import { sanitize, trimTrailingEmptyParagraphs } from "../utils/html";
 
 export default function NoteView() {
   const { id } = useParams<{ id: string }>();
@@ -55,6 +55,10 @@ export default function NoteView() {
           <ArrowLeft size={16} aria-hidden="true" />
           Back to notes
         </Link>
+        <Link to={`/notes/${note.id}`} className="btn-link btn-secondary">
+          <Pencil size={15} aria-hidden="true" />
+          Edit
+        </Link>
         <h1>{note.title}</h1>
         <p className="muted">
           <CalendarDays size={14} aria-hidden="true" />
@@ -63,7 +67,9 @@ export default function NoteView() {
       </header>
       <div
         className="note-view-content"
-        dangerouslySetInnerHTML={{ __html: sanitize(note.content) }}
+        dangerouslySetInnerHTML={{
+          __html: trimTrailingEmptyParagraphs(sanitize(note.content)),
+        }}
       />
     </article>
   );

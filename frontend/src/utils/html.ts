@@ -12,3 +12,18 @@ export const stripHtml = (html = "") => {
 };
 
 export const sanitize = (html = "") => DOMPurify.sanitize(html);
+
+export const trimTrailingEmptyParagraphs = (html = "") => {
+  const body = new DOMParser().parseFromString(html, "text/html").body;
+
+  while (body.lastElementChild?.tagName === "P") {
+    const paragraph = body.lastElementChild;
+    const hasMedia = paragraph.querySelector(
+      "img, video, audio, iframe, canvas, object, embed",
+    );
+    if (paragraph.textContent?.trim() || hasMedia) break;
+    paragraph.remove();
+  }
+
+  return body.innerHTML;
+};

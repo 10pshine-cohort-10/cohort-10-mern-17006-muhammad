@@ -4,7 +4,7 @@ import { ArrowLeft, Check } from "lucide-react";
 import client, { getErrorMessage } from "../api/client";
 import RichTextEditor from "../components/RichTextEditor";
 import type { NoteResponse } from "../types/note";
-import { sanitize } from "../utils/html";
+import { sanitize, trimTrailingEmptyParagraphs } from "../utils/html";
 
 export default function NoteEditor() {
   const { id } = useParams<{ id: string }>();
@@ -33,7 +33,7 @@ export default function NoteEditor() {
       .then(({ data }) => {
         if (!active) return;
         setTitle(data.note.title);
-        setContent(sanitize(data.note.content));
+        setContent(trimTrailingEmptyParagraphs(sanitize(data.note.content)));
         setLoadedNoteId(id);
       })
       .catch((err: unknown) => {
@@ -57,7 +57,9 @@ export default function NoteEditor() {
     setSaving(true);
     setError("");
     try {
-      const body = { title: title.trim(), content };
+      const normalizedContent = trimTrailingEmptyParagraphs(content);
+      setContent(normalizedContent);
+      const body = { title: title.trim(), content: normalizedContent };
       if (id) await client.put(`/notes/${id}`, body);
       else await client.post("/notes", body);
       navigate("/");
