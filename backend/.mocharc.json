@@ -1,0 +1,5 @@
+{
+  "spec": "tests/**/*.test.ts",
+  "require": ["tsx/cjs", "./tests/setup.ts"],
+  "exit": true
+}

@@ -22,7 +22,7 @@ const noteSchema = new Schema<NoteDocument>(
 noteSchema.index({ user: 1, updatedAt: -1 });
 noteSchema.index(
   { user: 1, importBatchId: 1 },
-  { sparse: true },
+  { name: 'note_user_import_batch_lookup', sparse: true },
 );
 
 export default model<NoteDocument>('Note', noteSchema);
