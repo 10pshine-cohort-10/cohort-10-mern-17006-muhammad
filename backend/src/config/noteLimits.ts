@@ -1,0 +1,4 @@
+export const MAX_IMPORT_BATCH_SIZE = 500;
+export const EXPORT_CURSOR_BATCH_SIZE = 500;
+export const EXPORT_TIMEOUT_MS = 5 * 60 * 1000;
+export const IMPORT_BATCH_RETENTION_SECONDS = 90 * 24 * 60 * 60;

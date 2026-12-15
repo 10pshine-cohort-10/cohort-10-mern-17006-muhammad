@@ -3,6 +3,15 @@ import mongoose from 'mongoose';
 import logger from '../config/logger';
 
 const errorHandler: ErrorRequestHandler = (err: unknown, req, res, _next) => {
+  if (res.headersSent) {
+    logger.error(
+      { err, path: req.originalUrl, method: req.method },
+      'Request failed after response started',
+    );
+    res.destroy();
+    return;
+  }
+
   const errorObject = typeof err === 'object' && err !== null;
   const errorMessage =
     errorObject && 'message' in err && typeof err.message === 'string'

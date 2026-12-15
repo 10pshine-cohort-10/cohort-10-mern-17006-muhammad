@@ -72,9 +72,19 @@ function getJwtExpiresIn(): SignOptions['expiresIn'] {
 export function validateJwtConfig(): void {
   const secret = getJwtSecret();
   try {
-    jwt.sign({ sub: 'startup-validation' }, secret, {
+    const token = jwt.sign({ sub: 'startup-validation' }, secret, {
       expiresIn: getJwtExpiresIn(),
     });
+    const payload = jwt.decode(token);
+    if (
+      typeof payload !== 'object' ||
+      payload === null ||
+      typeof payload.iat !== 'number' ||
+      typeof payload.exp !== 'number' ||
+      payload.exp <= payload.iat
+    ) {
+      throw new Error('JWT_EXPIRES_IN is invalid');
+    }
   } catch {
     throw new Error('JWT_EXPIRES_IN is invalid');
   }
