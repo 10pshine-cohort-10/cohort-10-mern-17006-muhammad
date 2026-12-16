@@ -531,6 +531,14 @@ input:focus {
   font-weight: 600;
 }
 
+.profile-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
 .note-view {
   max-width: 820px;
   margin: 0 auto;
