@@ -17,7 +17,7 @@ export default function Layout() {
 
   const handleLogout = () => {
     logout();
-    navigate("/login", { replace: true, state: null });
+    void navigate("/login", { replace: true, state: null });
   };
   const displayName = user?.name ?? "Your profile";
   const initial = displayName.trim().charAt(0).toUpperCase() || "U";

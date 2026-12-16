@@ -62,7 +62,7 @@ export default function NoteEditor() {
       const body = { title: title.trim(), content: normalizedContent };
       if (id) await client.put(`/notes/${id}`, body);
       else await client.post("/notes", body);
-      navigate("/");
+      void navigate("/");
     } catch (err) {
       setError(getErrorMessage(err));
       setSaving(false);

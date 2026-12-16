@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import jwt, { type SignOptions } from 'jsonwebtoken';
 import logger from '../config/logger';
@@ -29,8 +30,17 @@ export interface LoginInput {
 
 const JWT_SECRET_PLACEHOLDER = 'replace-with-random-secret';
 const JWT_SECRET_PATTERN = /^[\da-f]{64}$/i;
-const DUMMY_PASSWORD_HASH =
-  '$2b$10$ESh5tnZHLjjmN3TNyaRWGONR1q7zPh1Vj/ccbL0BzfdSHA1KDtNFi';
+let dummyHashPromise: Promise<string> | null = null;
+
+function getDummyPasswordHash(): Promise<string> {
+  dummyHashPromise ??= bcrypt
+    .hash(crypto.randomBytes(16).toString('hex'), 10)
+    .catch((error: unknown) => {
+      dummyHashPromise = null;
+      throw error;
+    });
+  return dummyHashPromise;
+}
 
 interface UserWithId {
   _id: unknown;
@@ -128,10 +138,8 @@ export async function register(input: RegisterInput): Promise<void> {
 export async function login(input: LoginInput): Promise<AuthResult> {
   try {
     const user = await userRepository.findByEmail(input.email);
-    const passwordMatches = await bcrypt.compare(
-      input.password,
-      user?.passwordHash ?? DUMMY_PASSWORD_HASH,
-    );
+    const targetHash = user?.passwordHash ?? (await getDummyPasswordHash());
+    const passwordMatches = await bcrypt.compare(input.password, targetHash);
 
     if (!user || !passwordMatches) {
       logger.warn('Failed login attempt');

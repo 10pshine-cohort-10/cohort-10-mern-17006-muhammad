@@ -38,7 +38,7 @@ export default function Signup() {
         !from.pathname.startsWith("//")
           ? { pathname: from.pathname, search: from.search ?? "", hash: from.hash ?? "" }
           : "/";
-      navigate(destination, { replace: true });
+      void navigate(destination, { replace: true });
     } catch (err: unknown) {
       setError(
         err instanceof AccountCreatedButSignInFailedError
