@@ -16,17 +16,18 @@ type MockedClient = {
 const mockedClient = client as unknown as MockedClient;
 
 function Harness({ onResult }: { onResult: (value: boolean) => void }) {
-  const { user, login, signup, logout } = useAuth();
+  const { user, loading, sessionStatus, login, signup, logout } = useAuth();
   return (
     <div>
       <p data-testid="user">{user ? user.email : "none"}</p>
-      <button type="button" onClick={() => void login("a@a.com", "pw").then(onResult)}>
+      <p data-testid="status">{`${loading}:${sessionStatus}`}</p>
+      <button type="button" onClick={() => void login("a@a.com", "pw").then(onResult, () => {})}>
         Login A
       </button>
-      <button type="button" onClick={() => void login("b@b.com", "pw").then(onResult)}>
+      <button type="button" onClick={() => void login("b@b.com", "pw").then(onResult, () => {})}>
         Login B
       </button>
-      <button type="button" onClick={() => void signup("A", "a@a.com", "pw").then(onResult)}>
+      <button type="button" onClick={() => void signup("A", "a@a.com", "pw").then(onResult, () => {})}>
         Signup A
       </button>
       <button type="button" onClick={logout}>
@@ -125,5 +126,85 @@ describe("AuthContext", () => {
     });
 
     expect(screen.getByTestId("user")).toHaveTextContent("none");
+  });
+
+  test("rejected login and signup do not block pending session restoration or leave stale state", async () => {
+    localStorage.setItem("token", "tok-restore");
+    let resolveRestore!: (val: unknown) => void;
+    mockedClient.get.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveRestore = resolve;
+      }),
+    );
+    mockedClient.post
+      .mockRejectedValueOnce(new Error("Bad credentials"))
+      .mockResolvedValueOnce({ data: { status: "success" } })
+      .mockRejectedValueOnce(new Error("Auto-login failed"));
+
+    render(
+      <AuthProvider>
+        <Harness onResult={() => {}} />
+      </AuthProvider>,
+    );
+
+    expect(screen.getByTestId("status")).toHaveTextContent("true:loading");
+
+    await userEvent.click(screen.getByRole("button", { name: "Login A" }));
+    await userEvent.click(screen.getByRole("button", { name: "Signup A" }));
+    expect(screen.getByTestId("status")).toHaveTextContent("true:loading");
+
+    await act(async () => {
+      resolveRestore({
+        data: { user: { id: "9", name: "Restored", email: "restored@a.com" } },
+      });
+    });
+
+    await waitFor(() =>
+      expect(screen.getByTestId("status")).toHaveTextContent("false:authenticated"),
+    );
+    expect(screen.getByTestId("user")).toHaveTextContent("restored@a.com");
+  });
+
+  test("clears user and re-verifies when token is replaced in another tab", async () => {
+    localStorage.setItem("token", "tok-a");
+    let resolveSecondRestore!: (val: unknown) => void;
+    mockedClient.get
+      .mockResolvedValueOnce({
+        data: { user: { id: "1", name: "A", email: "a@a.com" } },
+      })
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveSecondRestore = resolve;
+        }),
+      );
+
+    render(
+      <AuthProvider>
+        <Harness onResult={() => {}} />
+      </AuthProvider>,
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId("user")).toHaveTextContent("a@a.com"),
+    );
+
+    act(() => {
+      localStorage.setItem("token", "tok-b");
+      window.dispatchEvent(new StorageEvent("storage", { key: "token", newValue: "tok-b" }));
+    });
+
+    expect(screen.getByTestId("user")).toHaveTextContent("none");
+    expect(screen.getByTestId("status")).toHaveTextContent("true:loading");
+
+    await act(async () => {
+      resolveSecondRestore({
+        data: { user: { id: "2", name: "B", email: "b@b.com" } },
+      });
+    });
+
+    await waitFor(() =>
+      expect(screen.getByTestId("status")).toHaveTextContent("false:authenticated"),
+    );
+    expect(screen.getByTestId("user")).toHaveTextContent("b@b.com");
   });
 });

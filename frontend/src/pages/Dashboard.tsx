@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ChangeEvent } from "react";
 import { Link } from "react-router-dom";
 import axios from "axios";
 import { Download, FileText, Plus, Search, Upload } from "lucide-react";
@@ -6,6 +6,14 @@ import client, { getErrorMessage } from "../api/client";
 import NoteCard from "../components/NoteCard";
 import { useOptionalAuth } from "../context/AuthContext";
 import { SessionChangedError } from "../context/AuthErrors";
+import {
+  assertVerifiedSession,
+  getAuthHeaders,
+  getSessionKey,
+  getSessionSnapshot,
+  isSessionMatching,
+  type SessionSnapshot,
+} from "../context/sessionSnapshot";
 import type { Note, NotesResponse } from "../types/note";
 
 interface ExportResponse {
@@ -24,12 +32,30 @@ interface PendingImportState {
 const PAGE_SIZE = 100;
 const MAX_IMPORT_BATCH_NOTES = 500;
 const MAX_IMPORT_BATCH_BYTES = 750 * 1024;
+const MAX_IMPORT_REQUEST_BYTES = 1024 * 1024;
 const PENDING_IMPORT_STORAGE_PREFIX = "notes-import-pending:";
+
+class ImportValidationError extends Error {}
 
 const textEncoder = typeof TextEncoder !== "undefined" ? new TextEncoder() : null;
 
 function utf8ByteLength(text: string): number {
-  return textEncoder ? textEncoder.encode(text).length : text.length * 3;
+  if (textEncoder) return textEncoder.encode(text).length;
+  let bytes = 0;
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i);
+    if (code < 0x80) {
+      bytes += 1;
+    } else if (code < 0x800) {
+      bytes += 2;
+    } else if (code >= 0xd800 && code <= 0xdbff && i + 1 < text.length) {
+      bytes += 4;
+      i += 1;
+    } else {
+      bytes += 3;
+    }
+  }
+  return bytes;
 }
 
 function chunkImportNotes(notes: ImportNote[]): ImportNote[][] {
@@ -137,7 +163,15 @@ export default function Dashboard() {
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState("");
+  const [paginationError, setPaginationError] = useState("");
   const [loading, setLoading] = useState(true);
+  const [importing, setImporting] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [pendingExportWarning, setPendingExportWarning] = useState<{
+    json: string;
+    oversizedCount: number;
+    session: SessionSnapshot;
+  } | null>(null);
   const [noteToDelete, setNoteToDelete] = useState<Note | null>(null);
   const [deleteError, setDeleteError] = useState("");
   const [deleting, setDeleting] = useState(false);
@@ -145,8 +179,16 @@ export default function Dashboard() {
   const latestRequest = useRef(0);
   const inFlightLoads = useRef(0);
   const queryRef = useRef(query);
-  const authUserIdRef = useRef<string | null>(auth?.user?.id ?? null);
-  const authTokenRef = useRef<string | null>(auth?.sessionToken ?? localStorage.getItem("token"));
+  const loadedQueryRef = useRef("");
+  const [loadedQuery, setLoadedQuery] = useState("");
+  const importingRef = useRef(false);
+  const currentSession = getSessionSnapshot(auth);
+  const sessionKey = getSessionKey(currentSession);
+  const sessionRef = useRef<SessionSnapshot>(currentSession);
+  useLayoutEffect(() => {
+    sessionRef.current = currentSession;
+  });
+  const previousSessionKeyRef = useRef(sessionKey);
   const pendingImportsRef = useRef<Map<string, PendingImportState>>(new Map());
   const confirmDialogRef = useRef<HTMLElement>(null);
   const deleteTriggerRef = useRef<HTMLElement | null>(null);
@@ -157,35 +199,79 @@ export default function Dashboard() {
   }, [query]);
 
   useEffect(() => {
-    authUserIdRef.current = auth?.user?.id ?? null;
-    authTokenRef.current = auth?.sessionToken ?? localStorage.getItem("token");
-  }, [auth?.user?.id, auth?.sessionToken]);
+    if (previousSessionKeyRef.current === sessionKey) return;
+    previousSessionKeyRef.current = sessionKey;
+    latestRequest.current += 1;
+    loadedQueryRef.current = "";
+    setLoadedQuery("");
+    setNotes([]);
+    setPage(1);
+    setHasMore(false);
+    setLoadingMore(false);
+    setError("");
+    setPaginationError("");
+    setNoteToDelete(null);
+    setDeleteError("");
+    setPendingExportWarning(null);
+    setLoading(currentSession.hasAuthProvider ? currentSession.verified || auth?.sessionStatus === "loading" : true);
+  }, [sessionKey, currentSession.hasAuthProvider, currentSession.verified, auth?.sessionStatus]);
 
   const loadNotes = useCallback(async (search: string, targetPage = 1, append = false) => {
+    const initiating = sessionRef.current;
+    if (initiating.hasAuthProvider && !initiating.verified) {
+      if (append) {
+        setLoadingMore(false);
+      } else {
+        setLoading(auth?.sessionStatus === "loading");
+      }
+      return;
+    }
+
     const requestId = ++latestRequest.current;
     inFlightLoads.current += 1;
     try {
-      if (!append) setError("");
+      if (append) {
+        setPaginationError("");
+      } else {
+        setError("");
+        setPaginationError("");
+      }
       const params: { q?: string; page: number; limit: number } = {
         page: targetPage,
         limit: PAGE_SIZE,
       };
       if (search) params.q = search;
-      const { data } = await client.get<NotesResponse>("/notes", { params });
-      if (requestId === latestRequest.current) {
+      const headers = getAuthHeaders(initiating.token);
+      const { data } = headers
+        ? await client.get<NotesResponse>("/notes", { params, headers })
+        : await client.get<NotesResponse>("/notes", { params });
+      if (
+        requestId === latestRequest.current &&
+        isSessionMatching(initiating, sessionRef.current)
+      ) {
         if (append) {
+          if (loadedQueryRef.current !== search) return;
           setNotes((previous) => {
             const seen = new Set(previous.map((item) => item.id));
             return [...previous, ...data.notes.filter((item) => !seen.has(item.id))];
           });
         } else {
+          loadedQueryRef.current = search;
+          setLoadedQuery(search);
           setNotes(data.notes);
         }
         setPage(targetPage);
         setHasMore(data.notes.length === PAGE_SIZE);
       }
     } catch (err) {
-      if (requestId === latestRequest.current) setError(getErrorMessage(err));
+      if (requestId === latestRequest.current) {
+        const message =
+          err instanceof SessionChangedError ? err.message : getErrorMessage(err);
+        if (err instanceof SessionChangedError || isSessionMatching(initiating, sessionRef.current)) {
+          if (append) setPaginationError(message);
+          else setError(message);
+        }
+      }
     } finally {
       inFlightLoads.current = Math.max(0, inFlightLoads.current - 1);
       if (requestId === latestRequest.current) {
@@ -193,17 +279,17 @@ export default function Dashboard() {
         setLoadingMore(false);
       }
     }
-  }, []);
+  }, [auth?.sessionStatus]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => void loadNotes(query, 1, false), 300);
     return () => window.clearTimeout(timer);
-  }, [query, loadNotes]);
+  }, [query, loadNotes, sessionKey]);
 
   const handleLoadMore = () => {
-    if (loading || loadingMore || !hasMore) return;
+    if (loading || loadingMore || !hasMore || queryRef.current !== loadedQueryRef.current) return;
     setLoadingMore(true);
-    void loadNotes(queryRef.current, page + 1, true);
+    void loadNotes(loadedQueryRef.current, page + 1, true);
   };
 
   const handleDelete = (id: string) => {
@@ -217,23 +303,46 @@ export default function Dashboard() {
 
   const confirmDelete = async () => {
     if (!noteToDelete || deleting) return;
+    const initiating = sessionRef.current;
+    try {
+      assertVerifiedSession(initiating, sessionRef.current);
+    } catch (err) {
+      setDeleteError(err instanceof SessionChangedError ? err.message : getErrorMessage(err));
+      return;
+    }
+
     setDeleting(true);
     setDeleteError("");
     try {
-      await client.delete(`/notes/${noteToDelete.id}`);
+      const headers = getAuthHeaders(initiating.token);
+      if (headers) {
+        await client.delete(`/notes/${noteToDelete.id}`, { headers });
+      } else {
+        await client.delete(`/notes/${noteToDelete.id}`);
+      }
+      if (!isSessionMatching(initiating, sessionRef.current)) {
+        setNoteToDelete(null);
+        return;
+      }
       const hadInFlightLoad = inFlightLoads.current > 0;
+      const shouldRefreshPagination = hadInFlightLoad || page > 1 || hasMore;
       latestRequest.current += 1;
       setLoading(false);
       setLoadingMore(false);
+      setPaginationError("");
+      setPage(1);
+      if (shouldRefreshPagination) {
+        setHasMore(false);
+      }
       setNotes((previous) =>
         previous.filter((note) => note.id !== noteToDelete.id),
       );
       setNoteToDelete(null);
-      if (hadInFlightLoad) {
+      if (shouldRefreshPagination) {
         void loadNotes(queryRef.current, 1, false);
       }
     } catch (err) {
-      setDeleteError(getErrorMessage(err));
+      setDeleteError(err instanceof SessionChangedError ? err.message : getErrorMessage(err));
     } finally {
       setDeleting(false);
     }
@@ -310,45 +419,96 @@ export default function Dashboard() {
     setDeleteError("");
   };
 
+  const triggerExportDownload = (json: string, initiating: SessionSnapshot) => {
+    assertVerifiedSession(initiating, sessionRef.current);
+    const blob = new Blob([json], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "notes-export.json";
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
   const handleExport = async () => {
+    if (exporting) return;
+    const initiating = sessionRef.current;
+    setExporting(true);
+    setError("");
+    setPendingExportWarning(null);
     try {
-      const { data } = await client.get<ExportResponse>("/notes/export");
+      assertVerifiedSession(initiating, sessionRef.current);
+      const headers = getAuthHeaders(initiating.token);
+      const { data } = headers
+        ? await client.get<ExportResponse>("/notes/export", { headers })
+        : await client.get<ExportResponse>("/notes/export");
+      assertVerifiedSession(initiating, sessionRef.current);
+
+      if (data.complete === false) {
+        throw new ImportValidationError("Export did not complete. Please try again.");
+      }
+
       const exportNotes = data.notes.map(({ title, content, createdAt }) => ({
         title,
         content,
         createdAt,
       }));
-      const blob = new Blob([JSON.stringify(exportNotes, null, 2)], {
-        type: "application/json",
-      });
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = "notes-export.json";
-      document.body.appendChild(anchor);
-      anchor.click();
-      anchor.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      const json = JSON.stringify(exportNotes, null, 2);
+
+      const sampleBatchId =
+        exportNotes.length <= 1
+          ? "00000000-0000-0000-0000-000000000000"
+          : `00000000-0000-0000-0000-000000000000-${exportNotes.length - 1}`;
+      const oversizedCount = exportNotes.filter(
+        ({ title, content }) =>
+          utf8ByteLength(
+            JSON.stringify({ notes: [{ title: title.trim(), content }], batchId: sampleBatchId }),
+          ) > MAX_IMPORT_REQUEST_BYTES,
+      ).length;
+
+      if (oversizedCount > 0) {
+        assertVerifiedSession(initiating, sessionRef.current);
+        setPendingExportWarning({ json, oversizedCount, session: initiating });
+        return;
+      }
+
+      triggerExportDownload(json, initiating);
     } catch (err) {
-      setError(getErrorMessage(err));
+      if (err instanceof ImportValidationError) {
+        setError(err.message);
+      } else if (err instanceof SessionChangedError || isSessionMatching(initiating, sessionRef.current)) {
+        setError(err instanceof SessionChangedError ? err.message : getErrorMessage(err));
+      }
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const confirmExportDownload = () => {
+    if (!pendingExportWarning) return;
+    const { json, session } = pendingExportWarning;
+    setPendingExportWarning(null);
+    try {
+      triggerExportDownload(json, session);
+    } catch (err) {
+      setError(err instanceof SessionChangedError ? err.message : getErrorMessage(err));
     }
   };
 
   const handleImport = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
+    if (importingRef.current) {
+      event.target.value = "";
+      return;
+    }
+    importingRef.current = true;
+    setImporting(true);
 
-    const initiatingUserId = authUserIdRef.current;
-    const initiatingToken = authTokenRef.current;
-    const assertInitiatingSession = () => {
-      const currentToken = localStorage.getItem("token");
-      if (
-        initiatingToken !== currentToken ||
-        (initiatingUserId !== null && authUserIdRef.current !== initiatingUserId)
-      ) {
-        throw new SessionChangedError();
-      }
-    };
+    const initiating = sessionRef.current;
+    const assertInitiatingSession = () => assertVerifiedSession(initiating, sessionRef.current);
 
     let storageKey: string | null = null;
     let pendingState: PendingImportState | null = null;
@@ -369,39 +529,52 @@ export default function Dashboard() {
             Array.isArray(parsed.notes)
           ? parsed.notes
           : undefined;
-      if (!candidates) throw new Error("Import file must contain a notes array");
+      if (!candidates) throw new ImportValidationError("Import file must contain a notes array");
       if (!candidates.every(isImportNote)) {
-        throw new Error("Import file contains an invalid note");
+        throw new ImportValidationError("Import file contains an invalid note");
       }
       const payload: ImportNote[] = candidates.map(({ title, content }) => ({
         title: title.trim(),
         content,
       }));
       if (payload.length === 0) {
-        throw new Error("Import file must contain at least one note");
+        throw new ImportValidationError("Import file must contain at least one note");
       }
 
       const chunks = chunkImportNotes(payload);
-      const userScope = initiatingUserId ?? "anonymous";
+      const userScope = initiating.userId ?? "anonymous";
       const fingerprint = `${userScope}:${fingerprintImport(payload)}`;
       storageKey = `${PENDING_IMPORT_STORAGE_PREFIX}${fingerprint}`;
 
-      pendingState =
-        pendingImportsRef.current.get(fingerprint) ??
-        readPendingImport(storageKey) ?? {
-          operationId: createImportOperationId(),
-          completedChunks: 0,
-        };
-      if (pendingState.completedChunks >= chunks.length) {
-        pendingState = { operationId: createImportOperationId(), completedChunks: 0 };
+      const existingPending =
+        pendingImportsRef.current.get(fingerprint) ?? readPendingImport(storageKey);
+      const hasResumableCheckpoint =
+        existingPending !== null && existingPending.completedChunks < chunks.length;
+      const operationId = hasResumableCheckpoint
+        ? existingPending.operationId
+        : createImportOperationId();
+      const completedChunks = hasResumableCheckpoint ? existingPending.completedChunks : 0;
+
+      for (let index = 0; index < chunks.length; index += 1) {
+        const chunk = chunks[index];
+        const batchId = chunks.length === 1 ? operationId : `${operationId}-${index}`;
+        const requestBytes = utf8ByteLength(JSON.stringify({ notes: chunk, batchId }));
+        if (requestBytes > MAX_IMPORT_REQUEST_BYTES) {
+          const subject =
+            chunk.length === 1 ? `Note "${chunk[0].title}"` : `Import batch ${index + 1}`;
+          throw new ImportValidationError(
+            `${subject} exceeds the 1 MiB import request limit and cannot be imported`,
+          );
+        }
       }
+
+      pendingState = { operationId, completedChunks };
       initialCompletedChunks = pendingState.completedChunks;
       pendingImportsRef.current.set(fingerprint, pendingState);
       writePendingImport(storageKey, pendingState);
 
-      const requestConfig = initiatingToken
-        ? { headers: { Authorization: `Bearer ${initiatingToken}` } }
-        : undefined;
+      const headers = getAuthHeaders(initiating.token);
+      const requestConfig = headers ? { headers } : undefined;
 
       for (let index = pendingState.completedChunks; index < chunks.length; index += 1) {
         assertInitiatingSession();
@@ -421,9 +594,17 @@ export default function Dashboard() {
 
       pendingImportsRef.current.delete(fingerprint);
       writePendingImport(storageKey, null);
-      await loadNotes(queryRef.current, 1, false);
+      if (isSessionMatching(initiating, sessionRef.current)) {
+        await loadNotes(queryRef.current, 1, false);
+      }
     } catch (err) {
-      if (storageKey && isDefinitiveImportRejection(err)) {
+      const isPayloadTooLargeAfterProgress =
+        axios.isAxiosError(err) &&
+        err.response?.status === 413 &&
+        pendingState !== null &&
+        pendingState.completedChunks > 0;
+
+      if (storageKey && isDefinitiveImportRejection(err) && !isPayloadTooLargeAfterProgress) {
         const prefixIndex = storageKey.indexOf(PENDING_IMPORT_STORAGE_PREFIX);
         if (prefixIndex === 0) {
           pendingImportsRef.current.delete(
@@ -431,28 +612,34 @@ export default function Dashboard() {
           );
         }
         writePendingImport(storageKey, null);
-      } else if (pendingState && pendingState.completedChunks > initialCompletedChunks) {
+      }
+      if (
+        pendingState &&
+        pendingState.completedChunks > initialCompletedChunks &&
+        isSessionMatching(initiating, sessionRef.current)
+      ) {
         await loadNotes(queryRef.current, 1, false);
       }
 
       const message =
         err instanceof SyntaxError
           ? "Import file must contain valid JSON"
-          : err instanceof Error &&
-              (err.message === "Import file must contain a notes array" ||
-                err.message === "Import file contains an invalid note" ||
-                err.message === "Import file must contain at least one note")
+          : err instanceof ImportValidationError || err instanceof SessionChangedError
             ? err.message
             : getErrorMessage(err);
-      setError(message);
+      if (err instanceof SessionChangedError || isSessionMatching(initiating, sessionRef.current)) {
+        setError(message);
+      }
     } finally {
+      importingRef.current = false;
+      setImporting(false);
       event.target.value = "";
     }
   };
 
   return (
     <section>
-      <div inert={Boolean(noteToDelete)}>
+      <div inert={Boolean(noteToDelete || pendingExportWarning)}>
         <div className="dashboard-header">
           <div>
             <p className="eyebrow">A little space to think</p>
@@ -477,7 +664,12 @@ export default function Dashboard() {
               onChange={(event) => setQuery(event.target.value)}
             />
           </label>
-          <button type="button" className="secondary" onClick={handleExport}>
+          <button
+            type="button"
+            className="secondary"
+            onClick={handleExport}
+            disabled={exporting}
+          >
             <Download size={16} aria-hidden="true" />
             Export
           </button>
@@ -485,6 +677,7 @@ export default function Dashboard() {
             type="button"
             className="secondary"
             onClick={() => fileInput.current?.click()}
+            disabled={importing}
           >
             <Upload size={16} aria-hidden="true" />
             Import
@@ -494,6 +687,7 @@ export default function Dashboard() {
             type="file"
             accept="application/json"
             onChange={handleImport}
+            disabled={importing}
             hidden
           />
         </div>
@@ -532,13 +726,18 @@ export default function Dashboard() {
                 <NoteCard key={note.id} note={note} onDelete={handleDelete} />
               ))}
             </div>
+            {paginationError && (
+              <p role="alert" className="error">
+                {paginationError}
+              </p>
+            )}
             {hasMore && (
               <div className="load-more-wrap">
                 <button
                   type="button"
                   className="secondary"
                   onClick={handleLoadMore}
-                  disabled={loadingMore}
+                  disabled={loadingMore || query !== loadedQuery}
                 >
                   {loadingMore ? "Loading..." : "Load more"}
                 </button>
@@ -547,6 +746,38 @@ export default function Dashboard() {
           </>
         )}
       </div>
+      {pendingExportWarning && (
+        <div className="confirm-backdrop">
+          <section
+            className="card confirm-dialog"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="export-warning-title"
+            aria-describedby="export-warning-description"
+          >
+            <h2 id="export-warning-title">Export compatibility warning</h2>
+            <p id="export-warning-description">
+              {pendingExportWarning.oversizedCount}{" "}
+              {pendingExportWarning.oversizedCount === 1 ? "note exceeds" : "notes exceed"} the 1
+              MiB import request limit and cannot be restored via browser import. Do you still want
+              to download this export?
+            </p>
+            <div className="confirm-actions">
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => setPendingExportWarning(null)}
+                autoFocus
+              >
+                Cancel
+              </button>
+              <button type="button" onClick={confirmExportDownload}>
+                Download anyway
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
       {noteToDelete && (
         <div className="confirm-backdrop">
           <section

@@ -1,10 +1,18 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Check } from "lucide-react";
 import client, { getErrorMessage } from "../api/client";
 import RichTextEditor from "../components/RichTextEditor";
 import { useOptionalAuth } from "../context/AuthContext";
 import { SessionChangedError } from "../context/AuthErrors";
+import {
+  assertVerifiedSession,
+  getAuthHeaders,
+  getSessionKey,
+  getSessionSnapshot,
+  isSessionMatching,
+  type SessionSnapshot,
+} from "../context/sessionSnapshot";
 import type { NoteResponse } from "../types/note";
 import { sanitize, trimTrailingEmptyParagraphs } from "../utils/html";
 
@@ -20,17 +28,17 @@ export default function NoteEditor() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const isMountedRef = useRef(true);
-  const authUserIdRef = useRef<string | null>(auth?.user?.id ?? null);
-  const authTokenRef = useRef<string | null>(auth?.sessionToken ?? localStorage.getItem("token"));
-  const initiatingSessionRef = useRef<{ userId: string | null; token: string | null } | null>({
-    userId: auth?.user?.id ?? null,
-    token: auth?.sessionToken ?? localStorage.getItem("token"),
-  });
+  const activeRouteNoteIdRef = useRef<string | undefined>(id);
+  const saveAttemptRef = useRef(0);
+  const currentSession = getSessionSnapshot(auth);
+  const sessionKey = getSessionKey(currentSession);
+  const sessionRef = useRef<SessionSnapshot>(currentSession);
+  const initiatingSessionRef = useRef<SessionSnapshot>(currentSession);
 
-  useEffect(() => {
-    authUserIdRef.current = auth?.user?.id ?? null;
-    authTokenRef.current = auth?.sessionToken ?? localStorage.getItem("token");
-  }, [auth?.user?.id, auth?.sessionToken]);
+  useLayoutEffect(() => {
+    activeRouteNoteIdRef.current = id;
+    sessionRef.current = currentSession;
+  });
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -40,33 +48,47 @@ export default function NoteEditor() {
   }, []);
 
   useEffect(() => {
-    initiatingSessionRef.current = {
-      userId: authUserIdRef.current,
-      token: authTokenRef.current,
-    };
+    saveAttemptRef.current += 1;
+    setSaving(false);
+    setTitle("");
+    setContent("");
+    setLoadedNoteId(null);
+    setError("");
+
+    const initiating = sessionRef.current;
+    initiatingSessionRef.current = initiating;
+
     if (!id) {
-      setTitle("");
-      setContent("");
-      setLoadedNoteId(null);
-      setError("");
+      setLoading(false);
       return;
     }
+    if (initiating.hasAuthProvider && !initiating.verified) {
+      setLoading(auth?.sessionStatus === "loading");
+      return;
+    }
+
     let active = true;
     setLoading(true);
-    setError("");
-    const loadHeaders = initiatingSessionRef.current.token
-      ? { Authorization: `Bearer ${initiatingSessionRef.current.token}` }
-      : undefined;
+    const loadHeaders = getAuthHeaders(initiating.token);
     client
       .get<NoteResponse>(`/notes/${id}`, loadHeaders ? { headers: loadHeaders } : undefined)
       .then(({ data }) => {
         if (!active) return;
+        if (!isSessionMatching(initiating, sessionRef.current)) {
+          setError(new SessionChangedError().message);
+          return;
+        }
         setTitle(data.note.title);
         setContent(trimTrailingEmptyParagraphs(sanitize(data.note.content)));
         setLoadedNoteId(id);
       })
       .catch((err: unknown) => {
-        if (active) setError(getErrorMessage(err));
+        if (!active) return;
+        if (err instanceof SessionChangedError || !isSessionMatching(initiating, sessionRef.current)) {
+          setError(err instanceof SessionChangedError ? err.message : new SessionChangedError().message);
+          return;
+        }
+        setError(getErrorMessage(err));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -74,7 +96,7 @@ export default function NoteEditor() {
     return () => {
       active = false;
     };
-  }, [id, loadAttempt]);
+  }, [id, loadAttempt, sessionKey, auth?.sessionStatus]);
 
   const handleSave = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -85,32 +107,39 @@ export default function NoteEditor() {
       return;
     }
     const initiating = initiatingSessionRef.current;
-    const currentToken = localStorage.getItem("token");
-    const currentUserId = auth?.user?.id ?? null;
-    if (
-      initiating &&
-      (initiating.token !== currentToken ||
-        (initiating.userId !== null && currentUserId !== initiating.userId))
-    ) {
-      setError(new SessionChangedError().message);
+    try {
+      assertVerifiedSession(initiating, sessionRef.current);
+    } catch (err) {
+      setError(err instanceof SessionChangedError ? err.message : getErrorMessage(err));
       return;
     }
 
+    const targetNoteId = id;
+    const attemptId = ++saveAttemptRef.current;
     setSaving(true);
     setError("");
     try {
       const normalizedContent = trimTrailingEmptyParagraphs(content);
       setContent(normalizedContent);
       const body = { title: title.trim(), content: normalizedContent };
-      const config = initiating?.token
-        ? { headers: { Authorization: `Bearer ${initiating.token}` } }
-        : undefined;
-      if (id) await client.put(`/notes/${id}`, body, config);
+      const headers = getAuthHeaders(initiating.token);
+      const config = headers ? { headers } : undefined;
+      if (targetNoteId) await client.put(`/notes/${targetNoteId}`, body, config);
       else await client.post("/notes", body, config);
-      if (isMountedRef.current) void navigate("/");
+      if (
+        isMountedRef.current &&
+        saveAttemptRef.current === attemptId &&
+        activeRouteNoteIdRef.current === targetNoteId
+      ) {
+        void navigate("/");
+      }
     } catch (err) {
-      if (isMountedRef.current) {
-        setError(getErrorMessage(err));
+      if (
+        isMountedRef.current &&
+        saveAttemptRef.current === attemptId &&
+        activeRouteNoteIdRef.current === targetNoteId
+      ) {
+        setError(err instanceof SessionChangedError ? err.message : getErrorMessage(err));
         setSaving(false);
       }
     }

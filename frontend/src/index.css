@@ -365,16 +365,23 @@ input:focus {
 }
 
 .note-card {
+  display: flex;
+}
+
+.note-card-surface {
   position: relative;
   display: flex;
+  flex: 1 1 auto;
+  width: 100%;
   min-height: 223px;
   flex-direction: column;
   overflow: hidden;
   padding: 21px;
   transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+  will-change: transform;
 }
 
-.note-card::before {
+.note-card-surface::before {
   position: absolute;
   top: 0;
   right: 0;
@@ -383,18 +390,19 @@ input:focus {
   background: linear-gradient(90deg, #adc1ae, #e1e9dd 70%, transparent);
   content: "";
   opacity: 0;
+  pointer-events: none;
   transition: opacity 0.2s ease;
 }
 
-.note-card:hover,
-.note-card:focus-within {
+.note-card:hover .note-card-surface,
+.note-card:focus-within .note-card-surface {
   transform: translateY(-3px);
   border-color: #d3ddd3;
   box-shadow: 0 12px 30px rgba(37, 42, 38, 0.075);
 }
 
-.note-card:hover::before,
-.note-card:focus-within::before {
+.note-card:hover .note-card-surface::before,
+.note-card:focus-within .note-card-surface::before {
   opacity: 1;
 }
 
@@ -1079,7 +1087,7 @@ input:focus {
     gap: 12px;
   }
 
-  .note-card {
+  .note-card-surface {
     min-height: 205px;
     padding: 18px;
   }
@@ -1413,7 +1421,7 @@ button.secondary:hover:not(:disabled) {
   gap: 18px;
 }
 
-.note-card {
+.note-card-surface {
   min-height: 226px;
   padding: 22px;
   border-color: #e9e3d7;
@@ -1423,13 +1431,13 @@ button.secondary:hover:not(:disabled) {
   box-shadow: 0 4px 15px rgba(54, 64, 51, 0.035);
 }
 
-.note-card::before {
+.note-card-surface::before {
   height: 2px;
   background: linear-gradient(90deg, #b69a67, #d9c9a7 64%, transparent);
 }
 
-.note-card:hover,
-.note-card:focus-within {
+.note-card:hover .note-card-surface,
+.note-card:focus-within .note-card-surface {
   transform: translateY(-4px);
   border-color: #d9d2c2;
   box-shadow: 0 16px 36px rgba(48, 58, 46, 0.09);

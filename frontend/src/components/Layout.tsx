@@ -94,7 +94,7 @@ export default function Layout() {
           <span className="workspace-date">A little space to think</span>
         </header>
         <main className="container">
-          <Outlet />
+          <Outlet key={user?.id ?? "anon"} />
         </main>
       </div>
     </div>

@@ -53,6 +53,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
   const [hasLoggedOut, setHasLoggedOut] = useState(false);
   const sessionVersion = useRef(0);
+  const authAttemptVersion = useRef(0);
   const sessionTokenRef = useRef<string | null>(sessionToken);
 
   const restoreSession = async () => {
@@ -68,6 +69,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     sessionTokenRef.current = token;
     setSessionToken(token);
+    setUser(null);
+    setSessionStatus("loading");
+    setLoading(true);
 
     try {
       const { data } = await client.get<AuthMeResponse>("/auth/me", {
@@ -88,6 +92,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setUser(null);
           setSessionStatus("unauthenticated");
         } else {
+          setUser(null);
           setSessionStatus("unknown");
         }
       }
@@ -106,6 +111,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const nextToken = event.key === null ? localStorage.getItem("token") : event.newValue;
       if (nextToken === sessionTokenRef.current) return;
 
+      authAttemptVersion.current += 1;
       if (!nextToken) {
         sessionVersion.current += 1;
         sessionTokenRef.current = null;
@@ -117,6 +123,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return;
       }
 
+      setHasLoggedOut(false);
+      setUser(null);
+      setSessionStatus("loading");
+      setLoading(true);
       void restoreSession();
     };
     window.addEventListener("storage", handleStorage);
@@ -124,6 +134,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const retryRestore = async () => {
+    authAttemptVersion.current += 1;
     if (!localStorage.getItem("token")) {
       sessionVersion.current += 1;
       sessionTokenRef.current = null;
@@ -139,6 +150,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const saveSession = ({ token, user: u }: AuthResponse) => {
     sessionVersion.current += 1;
+    authAttemptVersion.current += 1;
     setHasLoggedOut(false);
     localStorage.setItem("token", token);
     sessionTokenRef.current = token;
@@ -149,28 +161,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const login = async (email: string, password: string): Promise<boolean> => {
-    const attemptId = ++sessionVersion.current;
+    const attemptId = ++authAttemptVersion.current;
     const { data } = await client.post<AuthResponse>("/auth/login", { email, password });
-    if (attemptId !== sessionVersion.current) return false;
+    if (attemptId !== authAttemptVersion.current) return false;
     saveSession(data);
     return true;
   };
 
   const signup = async (name: string, email: string, password: string): Promise<boolean> => {
-    const attemptId = ++sessionVersion.current;
+    const attemptId = ++authAttemptVersion.current;
     await client.post("/auth/register", { name, email, password });
+    if (attemptId !== authAttemptVersion.current) return false;
     try {
       const { data } = await client.post<AuthResponse>("/auth/login", { email, password });
-      if (attemptId !== sessionVersion.current) return false;
+      if (attemptId !== authAttemptVersion.current) return false;
       saveSession(data);
       return true;
     } catch {
+      if (attemptId !== authAttemptVersion.current) return false;
       throw new AccountCreatedButSignInFailedError();
     }
   };
 
   const logout = () => {
     sessionVersion.current += 1;
+    authAttemptVersion.current += 1;
     localStorage.removeItem("token");
     sessionTokenRef.current = null;
     setSessionToken(null);

@@ -1,7 +1,8 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Route, Routes, type NavigateOptions, type To } from "react-router-dom";
+import { Link, MemoryRouter, Route, Routes, type NavigateOptions, type To } from "react-router-dom";
 import NoteEditor from "./NoteEditor";
+import { AuthProvider } from "../context/AuthContext";
 import client from "../api/client";
 
 const mockNavigate = jest.fn<void, [To, NavigateOptions?]>();
@@ -29,6 +30,10 @@ const mockedClient = client as unknown as MockedClient;
 describe("NoteEditor", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockedClient.get.mockReset();
+    mockedClient.post.mockReset();
+    mockedClient.put.mockReset();
+    mockNavigate.mockReset();
     localStorage.clear();
   });
 
@@ -86,17 +91,54 @@ describe("NoteEditor", () => {
 
     expect(await screen.findByDisplayValue("Table note")).toBeInTheDocument();
     expect(screen.getByText("Name")).toBeInTheDocument();
-    expect(screen.getByText("Alice")).toBeInTheDocument();
+    const cell = screen.getByText("Alice");
+    expect(cell).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("button", { name: /^save$/i }));
+    const textbox = cell.closest('[contenteditable="true"]') as HTMLElement;
+    expect(textbox).toBeInTheDocument();
+    const originalElementFromPoint = document.elementFromPoint;
+    const originalRangeGetClientRects = Range.prototype.getClientRects;
+    const originalRangeGetBoundingClientRect = Range.prototype.getBoundingClientRect;
+    const originalElementGetClientRects = Element.prototype.getClientRects;
+    const emptyRectList = Object.assign([], { item: () => null }) as unknown as DOMRectList;
+    const zeroRect = {
+      top: 0,
+      left: 0,
+      bottom: 0,
+      right: 0,
+      width: 0,
+      height: 0,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    } as DOMRect;
+
+    document.elementFromPoint = () => cell;
+    Range.prototype.getClientRects = () => emptyRectList;
+    Range.prototype.getBoundingClientRect = () => zeroRect;
+    Element.prototype.getClientRects = () => emptyRectList;
+    try {
+      textbox.focus();
+      const textNode = cell.firstChild ?? cell;
+      await act(async () => {
+        textNode.textContent = "Alice Smith";
+        await Promise.resolve();
+      });
+
+      await userEvent.click(screen.getByRole("button", { name: /^save$/i }));
+    } finally {
+      document.elementFromPoint = originalElementFromPoint;
+      Range.prototype.getClientRects = originalRangeGetClientRects;
+      Range.prototype.getBoundingClientRect = originalRangeGetBoundingClientRect;
+      Element.prototype.getClientRects = originalElementGetClientRects;
+    }
 
     await waitFor(() => expect(mockedClient.put).toHaveBeenCalledTimes(1));
     const savedBody = mockedClient.put.mock.calls[0]?.[1] as { content: string };
     expect(savedBody.content).toContain("<table>");
     expect(savedBody.content).toContain("<tr>");
     expect(savedBody.content).toContain("<th>");
-    expect(savedBody.content).toContain("<td>");
-    expect(savedBody.content).toContain("Alice");
+    expect(savedBody.content).toMatch(/<td>.*Alice Smith.*<\/td>/);
   });
 
   test("rejects save when another tab changed the session token", async () => {
@@ -117,5 +159,129 @@ describe("NoteEditor", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/session changed/i);
     expect(mockedClient.post).not.toHaveBeenCalled();
+  });
+
+  test("scopes pending save to the initiating note ID and clears stale content on note switch", async () => {
+    let resolvePutNote1!: (val: unknown) => void;
+    mockedClient.get
+      .mockResolvedValueOnce({
+        data: {
+          status: "success",
+          note: {
+            id: "n1",
+            title: "Note One",
+            content: "<p>Secret One</p>",
+            createdAt: "2026-11-01T09:00:00Z",
+            updatedAt: "2026-11-01T10:00:00Z",
+          },
+        },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          status: "success",
+          note: {
+            id: "n2",
+            title: "Note Two",
+            content: "<p>Body Two</p>",
+            createdAt: "2026-11-02T09:00:00Z",
+            updatedAt: "2026-11-02T10:00:00Z",
+          },
+        },
+      });
+    mockedClient.put.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolvePutNote1 = resolve;
+      }),
+    );
+
+    render(
+      <MemoryRouter initialEntries={["/notes/n1"]}>
+        <Link to="/notes/n2">Switch to N2</Link>
+        <Routes>
+          <Route path="/notes/:id" element={<NoteEditor />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByDisplayValue("Note One")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /^save$/i }));
+    expect(screen.getByRole("button", { name: /saving/i })).toBeDisabled();
+
+    await userEvent.click(screen.getByRole("link", { name: "Switch to N2" }));
+    expect(await screen.findByDisplayValue("Note Two")).toBeInTheDocument();
+    expect(screen.queryByText("Secret One")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^save$/i })).toBeEnabled();
+
+    await act(async () => {
+      resolvePutNote1({ data: { status: "success" } });
+    });
+    expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
+  test("clears editor and rejects late load response when session switches", async () => {
+    localStorage.setItem("token", "tok-a");
+    let resolveNoteGet!: (val: unknown) => void;
+    mockedClient.get
+      .mockResolvedValueOnce({
+        data: { user: { id: "u1", name: "Alice", email: "a@a.com" } },
+      })
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveNoteGet = resolve;
+        }),
+      )
+      .mockResolvedValueOnce({
+        data: { user: { id: "u2", name: "Bob", email: "b@b.com" } },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          status: "success",
+          note: {
+            id: "n1",
+            title: "Bob Note",
+            content: "<p>Bob body</p>",
+            createdAt: "2026-11-01T09:00:00Z",
+            updatedAt: "2026-11-01T10:00:00Z",
+          },
+        },
+      });
+
+    render(
+      <AuthProvider>
+        <MemoryRouter initialEntries={["/notes/n1"]}>
+          <Routes>
+            <Route path="/notes/:id" element={<NoteEditor />} />
+          </Routes>
+        </MemoryRouter>
+      </AuthProvider>,
+    );
+
+    await waitFor(() => expect(mockedClient.get).toHaveBeenCalledWith("/notes/n1", {
+      headers: { Authorization: "Bearer tok-a" },
+    }));
+
+    act(() => {
+      localStorage.setItem("token", "tok-b");
+      window.dispatchEvent(new StorageEvent("storage", { key: "token", newValue: "tok-b" }));
+    });
+
+    await act(async () => {
+      resolveNoteGet({
+        data: {
+          status: "success",
+          note: {
+            id: "n1",
+            title: "Alice Secret",
+            content: "<p>Alice private</p>",
+            createdAt: "2026-11-01T09:00:00Z",
+            updatedAt: "2026-11-01T10:00:00Z",
+          },
+        },
+      });
+    });
+
+    expect(await screen.findByDisplayValue("Bob Note")).toBeInTheDocument();
+    expect(screen.queryByDisplayValue("Alice Secret")).not.toBeInTheDocument();
+    expect(screen.queryByText("Alice private")).not.toBeInTheDocument();
   });
 });
