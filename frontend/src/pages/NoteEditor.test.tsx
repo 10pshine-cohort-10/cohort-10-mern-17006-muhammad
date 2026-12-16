@@ -284,4 +284,46 @@ describe("NoteEditor", () => {
     expect(screen.queryByDisplayValue("Alice Secret")).not.toBeInTheDocument();
     expect(screen.queryByText("Alice private")).not.toBeInTheDocument();
   });
+
+  test("handles load error with retry, validates blank title, and displays save errors", async () => {
+    mockedClient.get
+      .mockRejectedValueOnce({ response: { data: { message: "Load failed" } } })
+      .mockResolvedValueOnce({
+        data: {
+          status: "success",
+          note: {
+            id: "n5",
+            title: "Loaded Title",
+            content: "<p>Initial</p>",
+            createdAt: "2026-11-01T09:00:00Z",
+            updatedAt: "2026-11-01T10:00:00Z",
+          },
+        },
+      });
+    mockedClient.put.mockRejectedValueOnce({ response: { data: { message: "Save failed" } } });
+
+    render(
+      <MemoryRouter initialEntries={["/notes/n5"]}>
+        <Routes>
+          <Route path="/notes/:id" element={<NoteEditor />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Load failed");
+    await userEvent.click(screen.getByRole("button", { name: /retry/i }));
+
+    const titleInput = await screen.findByDisplayValue("Loaded Title");
+    await userEvent.clear(titleInput);
+    await userEvent.click(screen.getByRole("button", { name: /^save$/i }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Title is required");
+
+    await userEvent.type(titleInput, "Updated Title");
+    await userEvent.click(screen.getByRole("button", { name: /^save$/i }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Save failed");
+    expect(screen.getByRole("button", { name: /^save$/i })).toBeEnabled();
+
+    await userEvent.click(screen.getByRole("button", { name: /cancel/i }));
+    expect(mockNavigate).toHaveBeenCalledWith("/");
+  });
 });

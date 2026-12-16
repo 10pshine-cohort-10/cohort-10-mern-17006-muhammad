@@ -1,5 +1,6 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import axios, { AxiosError, AxiosHeaders, type InternalAxiosRequestConfig } from "axios";
 import { AuthProvider, useAuth } from "./AuthContext";
 import client from "../api/client";
 
@@ -16,7 +17,7 @@ type MockedClient = {
 const mockedClient = client as unknown as MockedClient;
 
 function Harness({ onResult }: { onResult: (value: boolean) => void }) {
-  const { user, loading, sessionStatus, login, signup, logout } = useAuth();
+  const { user, loading, sessionStatus, login, signup, logout, retryRestore } = useAuth();
   return (
     <div>
       <p data-testid="user">{user ? user.email : "none"}</p>
@@ -32,6 +33,9 @@ function Harness({ onResult }: { onResult: (value: boolean) => void }) {
       </button>
       <button type="button" onClick={logout}>
         Logout
+      </button>
+      <button type="button" onClick={() => void retryRestore()}>
+        Retry Restore
       </button>
     </div>
   );
@@ -206,5 +210,57 @@ describe("AuthContext", () => {
       expect(screen.getByTestId("status")).toHaveTextContent("false:authenticated"),
     );
     expect(screen.getByTestId("user")).toHaveTextContent("b@b.com");
+  });
+
+  test("handles 401 session restore failure and inconclusive retryRestore recovery", async () => {
+    localStorage.setItem("token", "tok-expired");
+    const headers = new AxiosHeaders();
+    const config = { headers } as InternalAxiosRequestConfig;
+    const unauthorizedErr = new AxiosError("Unauthorized", "ERR_BAD_REQUEST", config, undefined, {
+      data: { message: "Unauthorized" },
+      status: 401,
+      statusText: "Unauthorized",
+      headers: {},
+      config,
+    });
+    expect(axios.isAxiosError(unauthorizedErr)).toBe(true);
+
+    mockedClient.get.mockRejectedValueOnce(unauthorizedErr);
+
+    const { unmount } = render(
+      <AuthProvider>
+        <Harness onResult={() => {}} />
+      </AuthProvider>,
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId("status")).toHaveTextContent("false:unauthenticated"),
+    );
+    expect(localStorage.getItem("token")).toBeNull();
+    unmount();
+
+    localStorage.setItem("token", "tok-retry");
+    mockedClient.get
+      .mockRejectedValueOnce(new Error("Network timeout"))
+      .mockResolvedValueOnce({
+        data: { user: { id: "3", name: "C", email: "c@c.com" } },
+      });
+
+    render(
+      <AuthProvider>
+        <Harness onResult={() => {}} />
+      </AuthProvider>,
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId("status")).toHaveTextContent("false:unknown"),
+    );
+    expect(localStorage.getItem("token")).toBe("tok-retry");
+
+    await userEvent.click(screen.getByRole("button", { name: "Retry Restore" }));
+    await waitFor(() =>
+      expect(screen.getByTestId("status")).toHaveTextContent("false:authenticated"),
+    );
+    expect(screen.getByTestId("user")).toHaveTextContent("c@c.com");
   });
 });
