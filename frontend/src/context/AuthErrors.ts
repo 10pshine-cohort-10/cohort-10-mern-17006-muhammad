@@ -4,3 +4,10 @@ export class AccountCreatedButSignInFailedError extends Error {
     this.name = "AccountCreatedButSignInFailedError";
   }
 }
+
+export class SessionChangedError extends Error {
+  constructor() {
+    super("Your session changed in another tab. Please reload before continuing.");
+    this.name = "SessionChangedError";
+  }
+}

@@ -5,7 +5,7 @@ export const stripHtml = (html = "") => {
   body.querySelectorAll("script, style").forEach((element) => element.remove());
   body
     .querySelectorAll(
-      "address, article, aside, blockquote, dd, div, dl, dt, fieldset, figcaption, figure, footer, form, h1, h2, h3, h4, h5, h6, header, hr, li, main, nav, ol, p, pre, section, table, tbody, td, tfoot, th, thead, tr, ul",
+      "address, article, aside, blockquote, br, dd, div, dl, dt, fieldset, figcaption, figure, footer, form, h1, h2, h3, h4, h5, h6, header, hr, li, main, nav, ol, p, pre, section, table, tbody, td, tfoot, th, thead, tr, ul",
     )
     .forEach((element) => element.after(" "));
   return body.textContent || "";

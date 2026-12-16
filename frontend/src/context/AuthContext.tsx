@@ -30,12 +30,13 @@ type SessionStatus = "loading" | "unknown" | "authenticated" | "unauthenticated"
 
 interface AuthContextValue {
   user: User | null;
+  sessionToken: string | null;
   loading: boolean;
   sessionStatus: SessionStatus;
   hasLoggedOut: boolean;
   retryRestore: () => Promise<void>;
-  login: (email: string, password: string) => Promise<void>;
-  signup: (name: string, email: string, password: string) => Promise<void>;
+  login: (email: string, password: string) => Promise<boolean>;
+  signup: (name: string, email: string, password: string) => Promise<boolean>;
   logout: () => void;
 }
 
@@ -43,20 +44,35 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
+  const [sessionToken, setSessionToken] = useState<string | null>(() =>
+    localStorage.getItem("token"),
+  );
   const [loading, setLoading] = useState(() => Boolean(localStorage.getItem("token")));
   const [sessionStatus, setSessionStatus] = useState<SessionStatus>(() =>
     localStorage.getItem("token") ? "loading" : "unauthenticated",
   );
   const [hasLoggedOut, setHasLoggedOut] = useState(false);
   const sessionVersion = useRef(0);
+  const sessionTokenRef = useRef<string | null>(sessionToken);
 
   const restoreSession = async () => {
     const version = ++sessionVersion.current;
     const token = localStorage.getItem("token");
-    if (!token) return;
+    if (!token) {
+      sessionTokenRef.current = null;
+      setSessionToken(null);
+      setUser(null);
+      setSessionStatus("unauthenticated");
+      setLoading(false);
+      return;
+    }
+    sessionTokenRef.current = token;
+    setSessionToken(token);
 
     try {
-      const { data } = await client.get<AuthMeResponse>("/auth/me");
+      const { data } = await client.get<AuthMeResponse>("/auth/me", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
       if (version === sessionVersion.current) {
         setUser(data.user);
         setSessionStatus("authenticated");
@@ -64,7 +80,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch (error: unknown) {
       if (version === sessionVersion.current) {
         if (axios.isAxiosError(error) && error.response?.status === 401) {
-          localStorage.removeItem("token");
+          if (localStorage.getItem("token") === token) {
+            localStorage.removeItem("token");
+          }
+          sessionTokenRef.current = null;
+          setSessionToken(null);
           setUser(null);
           setSessionStatus("unauthenticated");
         } else {
@@ -80,9 +100,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (localStorage.getItem("token")) void restoreSession();
   }, []);
 
+  useEffect(() => {
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key !== null && event.key !== "token") return;
+      const nextToken = event.key === null ? localStorage.getItem("token") : event.newValue;
+      if (nextToken === sessionTokenRef.current) return;
+
+      if (!nextToken) {
+        sessionVersion.current += 1;
+        sessionTokenRef.current = null;
+        setSessionToken(null);
+        setUser(null);
+        setSessionStatus("unauthenticated");
+        setHasLoggedOut(true);
+        setLoading(false);
+        return;
+      }
+
+      void restoreSession();
+    };
+    window.addEventListener("storage", handleStorage);
+    return () => window.removeEventListener("storage", handleStorage);
+  }, []);
+
   const retryRestore = async () => {
     if (!localStorage.getItem("token")) {
       sessionVersion.current += 1;
+      sessionTokenRef.current = null;
+      setSessionToken(null);
       setUser(null);
       setSessionStatus("unauthenticated");
       setLoading(false);
@@ -96,23 +141,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     sessionVersion.current += 1;
     setHasLoggedOut(false);
     localStorage.setItem("token", token);
+    sessionTokenRef.current = token;
+    setSessionToken(token);
     setUser(u);
     setSessionStatus("authenticated");
     setLoading(false);
   };
 
-  const login = async (email: string, password: string) => {
-    const version = sessionVersion.current;
+  const login = async (email: string, password: string): Promise<boolean> => {
+    const attemptId = ++sessionVersion.current;
     const { data } = await client.post<AuthResponse>("/auth/login", { email, password });
-    if (version === sessionVersion.current) saveSession(data);
+    if (attemptId !== sessionVersion.current) return false;
+    saveSession(data);
+    return true;
   };
 
-  const signup = async (name: string, email: string, password: string) => {
-    const version = sessionVersion.current;
+  const signup = async (name: string, email: string, password: string): Promise<boolean> => {
+    const attemptId = ++sessionVersion.current;
     await client.post("/auth/register", { name, email, password });
     try {
       const { data } = await client.post<AuthResponse>("/auth/login", { email, password });
-      if (version === sessionVersion.current) saveSession(data);
+      if (attemptId !== sessionVersion.current) return false;
+      saveSession(data);
+      return true;
     } catch {
       throw new AccountCreatedButSignInFailedError();
     }
@@ -121,6 +172,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = () => {
     sessionVersion.current += 1;
     localStorage.removeItem("token");
+    sessionTokenRef.current = null;
+    setSessionToken(null);
     setUser(null);
     setSessionStatus("unauthenticated");
     setHasLoggedOut(true);
@@ -131,6 +184,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     <AuthContext.Provider
       value={{
         user,
+        sessionToken,
         loading,
         sessionStatus,
         hasLoggedOut,
@@ -144,6 +198,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     </AuthContext.Provider>
   );
 }
+
+export const useOptionalAuth = (): AuthContextValue | null => useContext(AuthContext);
 
 export const useAuth = (): AuthContextValue => {
   const context = useContext(AuthContext);

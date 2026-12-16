@@ -28,12 +28,13 @@ type AuthHookValue = ReturnType<typeof useAuth>;
 
 const createAuthMock = (overrides: Partial<AuthHookValue> = {}): AuthHookValue => ({
   user: null,
+  sessionToken: null,
   loading: false,
   sessionStatus: "unauthenticated",
   hasLoggedOut: false,
   retryRestore: jest.fn().mockResolvedValue(undefined),
-  login: jest.fn().mockResolvedValue(undefined),
-  signup: jest.fn().mockResolvedValue(undefined),
+  login: jest.fn().mockResolvedValue(true),
+  signup: jest.fn().mockResolvedValue(true),
   logout: jest.fn(),
   ...overrides,
 });
@@ -49,7 +50,7 @@ describe("Login page", () => {
   beforeEach(() => jest.clearAllMocks());
 
   test("submits credentials and navigates home on success", async () => {
-    const login = jest.fn<Promise<void>, [string, string]>().mockResolvedValue();
+    const login = jest.fn<Promise<boolean>, [string, string]>().mockResolvedValue(true);
     mockedUseAuth.mockReturnValue(createAuthMock({ login }));
     renderLogin();
 
@@ -64,7 +65,7 @@ describe("Login page", () => {
   });
 
   test("redirects to safe saved location after login", async () => {
-    const login = jest.fn<Promise<void>, [string, string]>().mockResolvedValue();
+    const login = jest.fn<Promise<boolean>, [string, string]>().mockResolvedValue(true);
     mockedUseAuth.mockReturnValue(createAuthMock({ login }));
     renderLogin([
       {
@@ -85,9 +86,24 @@ describe("Login page", () => {
     );
   });
 
+  test("does not navigate when login attempt did not commit a session", async () => {
+    const login = jest.fn<Promise<boolean>, [string, string]>().mockResolvedValue(false);
+    mockedUseAuth.mockReturnValue(createAuthMock({ login }));
+    renderLogin();
+
+    await userEvent.type(screen.getByLabelText(/email/i), "a@a.com");
+    await userEvent.type(screen.getByLabelText(/password/i), "password123");
+    await userEvent.click(screen.getByRole("button", { name: /log in/i }));
+
+    await waitFor(() =>
+      expect(login).toHaveBeenCalledWith("a@a.com", "password123"),
+    );
+    expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
   test("shows the server error message when login fails", async () => {
     const login = jest
-      .fn<Promise<void>, [string, string]>()
+      .fn<Promise<boolean>, [string, string]>()
       .mockRejectedValue({
         response: { data: { message: "Invalid email or password" } },
       });
@@ -102,5 +118,11 @@ describe("Login page", () => {
       "Invalid email or password",
     );
     expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
+  test("renders brand without a link on Login", () => {
+    mockedUseAuth.mockReturnValue(createAuthMock());
+    renderLogin();
+    expect(screen.queryByRole("link", { name: /notes home/i })).not.toBeInTheDocument();
   });
 });

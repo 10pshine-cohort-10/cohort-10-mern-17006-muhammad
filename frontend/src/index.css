@@ -358,6 +358,12 @@ input:focus {
   gap: 17px;
 }
 
+.load-more-wrap {
+  display: flex;
+  justify-content: center;
+  margin-top: 24px;
+}
+
 .note-card {
   position: relative;
   display: flex;
@@ -529,6 +535,7 @@ input:focus {
 .profile-detail strong {
   font-size: 0.95rem;
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 .profile-actions {

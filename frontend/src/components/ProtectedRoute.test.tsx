@@ -14,12 +14,13 @@ type AuthHookValue = ReturnType<typeof useAuth>;
 
 const createAuthMock = (overrides: Partial<AuthHookValue> = {}): AuthHookValue => ({
   user: null,
+  sessionToken: null,
   loading: false,
   sessionStatus: "unauthenticated",
   hasLoggedOut: false,
   retryRestore: jest.fn().mockResolvedValue(undefined),
-  login: jest.fn().mockResolvedValue(undefined),
-  signup: jest.fn().mockResolvedValue(undefined),
+  login: jest.fn().mockResolvedValue(true),
+  signup: jest.fn().mockResolvedValue(true),
   logout: jest.fn(),
   ...overrides,
 });
