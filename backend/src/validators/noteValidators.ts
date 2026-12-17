@@ -6,6 +6,12 @@ export const noteSchema = Joi.object({
   content: Joi.string().allow('').default(''),
 }).required();
 
+export const updateNoteSchema = Joi.object({
+  title: Joi.string().trim().min(1).max(200).required(),
+  content: Joi.string().allow('').default(''),
+  version: Joi.number().integer().min(0).required(),
+}).required();
+
 export const importSchema = Joi.object({
   notes: Joi.array()
     .items(noteSchema)

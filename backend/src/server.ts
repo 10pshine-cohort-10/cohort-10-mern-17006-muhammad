@@ -46,7 +46,7 @@ async function replaceLegacyNoteBatchIndex(): Promise<void> {
   }
 }
 
-(async () => {
+void (async () => {
   try {
     validateJwtConfig();
     await connectDB();

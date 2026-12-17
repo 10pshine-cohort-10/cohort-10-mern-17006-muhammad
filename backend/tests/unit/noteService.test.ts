@@ -62,9 +62,19 @@ describe('noteService', () => {
   });
 
   it('update returns a DTO', async () => {
-    sinon.stub(noteRepository, 'update').resolves(doc({ title: 'New' }));
-    const note = await noteService.update('5', 'u1', { title: 'New', content: '' });
+    sinon.stub(noteRepository, 'update').resolves(doc({ title: 'New', version: 1 }));
+    const note = await noteService.update('5', 'u1', { title: 'New', content: '', version: 0 });
     expect(note.title).to.equal('New');
+    expect(note.version).to.equal(1);
+  });
+
+  it('update throws 409 when version is stale for an existing note', async () => {
+    sinon.stub(noteRepository, 'update').resolves(null);
+    sinon.stub(noteRepository, 'findById').resolves(doc({ version: 2 }));
+    const error = await catchError(() =>
+      noteService.update('5', 'u1', { title: 'New', content: '', version: 1 }),
+    );
+    expect((error as Error & { statusCode: number }).statusCode).to.equal(409);
   });
 
   it('remove throws 404 when nothing was deleted', async () => {
@@ -76,7 +86,7 @@ describe('noteService', () => {
   it('list maps documents to DTOs', async () => {
     sinon.stub(noteRepository, 'findAllByUser').resolves([doc()]);
     const notes = await noteService.list('u1');
-    expect(notes[0]).to.have.keys(['id', 'title', 'content', 'createdAt', 'updatedAt']);
+    expect(notes[0]).to.have.keys(['id', 'title', 'content', 'version', 'createdAt', 'updatedAt']);
   });
 
   it('importMany sanitizes every note', async () => {

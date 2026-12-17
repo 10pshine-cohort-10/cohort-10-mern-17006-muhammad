@@ -8,7 +8,12 @@ const noteService = require('../../dist/services/noteService') as {
   list(userId: string, search?: string): Promise<unknown>;
   create(userId: string, input: unknown): Promise<unknown>;
   getById(id: string, userId: string): Promise<unknown>;
+  update(id: string, userId: string, input: unknown): Promise<unknown>;
 };
+const AppError = require('../../dist/utils/AppError').default as new (
+  message: string,
+  statusCode: number,
+) => Error & { statusCode: number };
 const authService = require('../../dist/services/authService') as {
   register(input: unknown): Promise<void>;
   login(input: unknown): Promise<unknown>;
@@ -59,6 +64,41 @@ describe('HTTP routes', () => {
 
   it('GET /api/notes/abc returns 400', async () => {
     await request(app).get('/api/notes/abc').set(auth()).expect(400);
+  });
+
+  it('PUT /api/notes/:id requires version', async () => {
+    await request(app)
+      .put(`/api/notes/${NOTE_ID}`)
+      .set(auth())
+      .send({ title: 'Updated', content: '<p>x</p>' })
+      .expect(400);
+  });
+
+  it('PUT /api/notes/:id forwards version and returns 409 on conflict', async () => {
+    const update = sinon
+      .stub(noteService, 'update')
+      .onFirstCall()
+      .resolves({ id: NOTE_ID, title: 'Updated', version: 2 })
+      .onSecondCall()
+      .rejects(new AppError('Conflict', 409));
+
+    const ok = await request(app)
+      .put(`/api/notes/${NOTE_ID}`)
+      .set(auth())
+      .send({ title: 'Updated', content: '<p>x</p>', version: 1 })
+      .expect(200);
+    expect(ok.body.note.version).to.equal(2);
+    expect(update.firstCall.args[2]).to.deep.equal({
+      title: 'Updated',
+      content: '<p>x</p>',
+      version: 1,
+    });
+
+    await request(app)
+      .put(`/api/notes/${NOTE_ID}`)
+      .set(auth())
+      .send({ title: 'Stale', content: '<p>y</p>', version: 1 })
+      .expect(409);
   });
 
   it('ignores a non-string search query', async () => {

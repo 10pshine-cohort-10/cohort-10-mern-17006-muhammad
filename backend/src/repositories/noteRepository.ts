@@ -9,6 +9,7 @@ export interface NoteRecord {
   user: Types.ObjectId;
   title: string;
   content: string;
+  version?: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -23,8 +24,11 @@ export async function findAllByUser(
   limit = 100,
   skip = 0,
 ): Promise<NoteRecord[]> {
-  const filter: Record<string, unknown> = { user: userId };
-  if (search) {
+  const filter: {
+    user: string;
+    $or?: Array<{ title: RegExp } | { content: RegExp }>;
+  } = { user: String(userId) };
+  if (typeof search === 'string' && search.length > 0) {
     const pattern = new RegExp(escapeRegex(search), 'i');
     filter.$or = [{ title: pattern }, { content: pattern }];
   }
@@ -57,7 +61,7 @@ export async function findById(
   id: string,
   userId: string,
 ): Promise<NoteRecord | null> {
-  return Note.findOne({ _id: id, user: userId }).lean<NoteRecord>();
+  return Note.findOne({ _id: String(id), user: String(userId) }).lean<NoteRecord>();
 }
 
 export async function create(input: {
@@ -156,16 +160,27 @@ export async function createMany(
 export async function update(
   id: string,
   userId: string,
-  input: { title: string; content: string },
+  input: { title: string; content: string; expectedVersion?: number },
 ): Promise<NoteRecord | null> {
+  const filter: Record<string, unknown> = { _id: String(id), user: String(userId) };
+  if (input.expectedVersion !== undefined) {
+    if (input.expectedVersion === 0) {
+      filter.$or = [{ version: 0 }, { version: { $exists: false } }];
+    } else {
+      filter.version = input.expectedVersion;
+    }
+  }
   return Note.findOneAndUpdate(
-    { _id: id, user: userId },
-    { title: input.title, content: input.content },
+    filter,
+    {
+      $set: { title: String(input.title), content: String(input.content) },
+      $inc: { version: 1 },
+    },
     { new: true, runValidators: true },
   ).lean<NoteRecord>();
 }
 
 export async function remove(id: string, userId: string): Promise<number> {
-  const result = await Note.deleteOne({ _id: id, user: userId });
+  const result = await Note.deleteOne({ _id: String(id), user: String(userId) });
   return result.deletedCount;
 }

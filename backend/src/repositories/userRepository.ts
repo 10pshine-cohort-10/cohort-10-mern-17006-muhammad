@@ -13,7 +13,9 @@ export interface AuthUserRecord extends PublicUserRecord {
 
 export async function findByEmail(email: string): Promise<AuthUserRecord | null> {
   try {
-    return await User.findOne({ email }).select('+passwordHash').lean<AuthUserRecord>();
+    return await User.findOne({ email: String(email) })
+      .select('+passwordHash')
+      .lean<AuthUserRecord>();
   } catch (error: unknown) {
     throw error;
   }

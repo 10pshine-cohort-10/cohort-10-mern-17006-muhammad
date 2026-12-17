@@ -9,7 +9,7 @@
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
     "test": "npm run build && mocha",
-    "coverage": "npm run build && c8 --reporter=lcov --reporter=text mocha"
+    "coverage": "npm run build && c8 --reporter=lcov --reporter=text mocha && node -e \"import('node:fs').then(fs=>{const p='coverage/lcov.info';fs.writeFileSync(p,fs.readFileSync(p,'utf8').replace(/^SF:.+/gm,m=>m.split(String.fromCharCode(92)).join('/')).replace(/^SF:/gm,'SF:backend/').split('SF:backend/backend/').join('SF:backend/'))})\""
   },
   "keywords": [],
   "author": "",
