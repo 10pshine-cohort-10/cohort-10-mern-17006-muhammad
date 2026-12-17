@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import axios from "axios";
 import { ArrowLeft, Check } from "lucide-react";
 import client, { getErrorMessage } from "../api/client";
 import RichTextEditor from "../components/RichTextEditor";
@@ -24,8 +25,10 @@ export default function NoteEditor() {
   const [content, setContent] = useState("");
   const [loading, setLoading] = useState(Boolean(id));
   const [loadedNoteId, setLoadedNoteId] = useState<string | null>(null);
+  const [loadedVersion, setLoadedVersion] = useState<number | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [saving, setSaving] = useState(false);
+  const [conflict, setConflict] = useState(false);
   const [error, setError] = useState("");
   const isMountedRef = useRef(true);
   const activeRouteNoteIdRef = useRef<string | undefined>(id);
@@ -50,9 +53,11 @@ export default function NoteEditor() {
   useEffect(() => {
     saveAttemptRef.current += 1;
     setSaving(false);
+    setConflict(false);
     setTitle("");
     setContent("");
     setLoadedNoteId(null);
+    setLoadedVersion(null);
     setError("");
 
     const initiating = sessionRef.current;
@@ -80,6 +85,7 @@ export default function NoteEditor() {
         }
         setTitle(data.note.title);
         setContent(trimTrailingEmptyParagraphs(sanitize(data.note.content)));
+        setLoadedVersion(typeof data.note.version === "number" ? data.note.version : 0);
         setLoadedNoteId(id);
       })
       .catch((err: unknown) => {
@@ -100,7 +106,7 @@ export default function NoteEditor() {
 
   const handleSave = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (saving) return;
+    if (saving || conflict) return;
     if (id && loadedNoteId !== id) return;
     if (!title.trim()) {
       setError("Title is required");
@@ -121,11 +127,17 @@ export default function NoteEditor() {
     try {
       const normalizedContent = trimTrailingEmptyParagraphs(content);
       setContent(normalizedContent);
-      const body = { title: title.trim(), content: normalizedContent };
       const headers = getAuthHeaders(initiating.token);
       const config = headers ? { headers } : undefined;
-      if (targetNoteId) await client.put(`/notes/${targetNoteId}`, body, config);
-      else await client.post("/notes", body, config);
+      if (targetNoteId) {
+        await client.put(
+          `/notes/${targetNoteId}`,
+          { title: title.trim(), content: normalizedContent, version: loadedVersion ?? 0 },
+          config,
+        );
+      } else {
+        await client.post("/notes", { title: title.trim(), content: normalizedContent }, config);
+      }
       if (
         isMountedRef.current &&
         saveAttemptRef.current === attemptId &&
@@ -139,6 +151,9 @@ export default function NoteEditor() {
         saveAttemptRef.current === attemptId &&
         activeRouteNoteIdRef.current === targetNoteId
       ) {
+        if (axios.isAxiosError(err) && err.response?.status === 409) {
+          setConflict(true);
+        }
         setError(err instanceof SessionChangedError ? err.message : getErrorMessage(err));
         setSaving(false);
       }
@@ -174,6 +189,17 @@ export default function NoteEditor() {
             {error}
           </p>
         )}
+        {conflict && id && (
+          <div>
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => setLoadAttempt((attempt) => attempt + 1)}
+            >
+              Reload latest
+            </button>
+          </div>
+        )}
         <input
           type="text"
           className="title-input"
@@ -194,7 +220,7 @@ export default function NoteEditor() {
         >
           Cancel
         </button>
-        <button type="submit" disabled={saving || Boolean(id && loadedNoteId !== id)}>
+        <button type="submit" disabled={saving || conflict || Boolean(id && loadedNoteId !== id)}>
           {!saving && <Check size={16} aria-hidden="true" />}
           {saving ? "Saving..." : "Save"}
         </button>

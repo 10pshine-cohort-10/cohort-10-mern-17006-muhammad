@@ -326,4 +326,77 @@ describe("NoteEditor", () => {
     await userEvent.click(screen.getByRole("button", { name: /cancel/i }));
     expect(mockNavigate).toHaveBeenCalledWith("/");
   });
+
+  test("sends loaded version on update and prompts reload on 409 conflict", async () => {
+    mockedClient.get
+      .mockResolvedValueOnce({
+        data: {
+          status: "success",
+          note: {
+            id: "n6",
+            title: "Original",
+            content: "<p>V1</p>",
+            version: 1,
+            createdAt: "2026-11-01T09:00:00Z",
+            updatedAt: "2026-11-01T10:00:00Z",
+          },
+        },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          status: "success",
+          note: {
+            id: "n6",
+            title: "Remote Update",
+            content: "<p>V2</p>",
+            version: 2,
+            createdAt: "2026-11-01T09:00:00Z",
+            updatedAt: "2026-11-01T10:05:00Z",
+          },
+        },
+      });
+    const err409 = Object.assign(new Error("Conflict"), {
+      isAxiosError: true,
+      response: {
+        status: 409,
+        data: { message: "This note was updated elsewhere. Reload the latest version before saving." },
+      },
+    });
+    mockedClient.put
+      .mockRejectedValueOnce(err409)
+      .mockResolvedValueOnce({ data: { status: "success" } });
+
+    render(
+      <MemoryRouter initialEntries={["/notes/n6"]}>
+        <Routes>
+          <Route path="/notes/:id" element={<NoteEditor />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    const titleInput = await screen.findByDisplayValue("Original");
+    await userEvent.type(titleInput, " Edit");
+    await userEvent.click(screen.getByRole("button", { name: /^save$/i }));
+
+    expect(mockedClient.put).toHaveBeenNthCalledWith(
+      1,
+      "/notes/n6",
+      { title: "Original Edit", content: "<p>V1</p>", version: 1 },
+      undefined,
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(/updated elsewhere/i);
+    expect(screen.getByRole("button", { name: /^save$/i })).toBeDisabled();
+
+    await userEvent.click(screen.getByRole("button", { name: /reload latest/i }));
+    expect(await screen.findByDisplayValue("Remote Update")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^save$/i })).toBeEnabled();
+
+    await userEvent.click(screen.getByRole("button", { name: /^save$/i }));
+    expect(mockedClient.put).toHaveBeenNthCalledWith(
+      2,
+      "/notes/n6",
+      { title: "Remote Update", content: "<p>V2</p>", version: 2 },
+      undefined,
+    );
+  });
 });

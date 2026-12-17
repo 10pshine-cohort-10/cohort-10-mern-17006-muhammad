@@ -4,6 +4,7 @@ export interface NoteDocument {
   user: Types.ObjectId;
   title: string;
   content: string;
+  version: number;
   importBatchId?: string;
   createdAt: Date;
   updatedAt: Date;
@@ -14,6 +15,7 @@ const noteSchema = new Schema<NoteDocument>(
     user: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     title: { type: String, required: true, trim: true, maxlength: 200 },
     content: { type: String, default: '' },
+    version: { type: Number, default: 0, min: 0 },
     importBatchId: { type: String, trim: true, maxlength: 128 },
   },
   { timestamps: true, autoIndex: false },

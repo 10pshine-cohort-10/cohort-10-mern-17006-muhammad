@@ -66,6 +66,26 @@ describe('repositories', () => {
     expect(update.firstCall.args[0]).to.deep.equal({ _id: 'n1', user: 'u1' });
   });
 
+  it('update enforces expectedVersion and increments version', async () => {
+    const update = sinon
+      .stub(Note, 'findOneAndUpdate')
+      .returns(query({ _id: 'n1', title: 'New', version: 2 }) as never);
+    await noteRepository.update('n1', 'u1', {
+      title: 'New',
+      content: '',
+      expectedVersion: 1,
+    });
+    expect(update.firstCall.args[0]).to.deep.equal({
+      _id: 'n1',
+      user: 'u1',
+      version: 1,
+    });
+    expect(update.firstCall.args[1]).to.deep.equal({
+      $set: { title: 'New', content: '' },
+      $inc: { version: 1 },
+    });
+  });
+
   it('remove scopes the delete to the owner', async () => {
     const del = sinon.stub(Note, 'deleteOne').resolves({ deletedCount: 1 });
     const count = await noteRepository.remove('n1', 'u1');

@@ -9,6 +9,7 @@ export interface NoteRecord {
   user: Types.ObjectId;
   title: string;
   content: string;
+  version?: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -159,11 +160,22 @@ export async function createMany(
 export async function update(
   id: string,
   userId: string,
-  input: { title: string; content: string },
+  input: { title: string; content: string; expectedVersion?: number },
 ): Promise<NoteRecord | null> {
+  const filter: Record<string, unknown> = { _id: String(id), user: String(userId) };
+  if (input.expectedVersion !== undefined) {
+    if (input.expectedVersion === 0) {
+      filter.$or = [{ version: 0 }, { version: { $exists: false } }];
+    } else {
+      filter.version = input.expectedVersion;
+    }
+  }
   return Note.findOneAndUpdate(
-    { _id: String(id), user: String(userId) },
-    { title: String(input.title), content: String(input.content) },
+    filter,
+    {
+      $set: { title: String(input.title), content: String(input.content) },
+      $inc: { version: 1 },
+    },
     { new: true, runValidators: true },
   ).lean<NoteRecord>();
 }
