@@ -149,6 +149,7 @@ function EditorButton({ label, icon, active, disabled, action }: EditorButtonPro
       aria-pressed={active}
       title={label}
       disabled={disabled}
+      onMouseDown={(event) => event.preventDefault()}
       onClick={action}
     >
       {icon}
@@ -264,7 +265,24 @@ export default function RichTextEditor({
           action={() => run().toggleCodeBlock().run()}
         />
       </div>
-      <div className="editor-body">
+      <div
+        className="editor-body"
+        onMouseDown={(event) => {
+          if (disabled) return;
+          const target = event.target as HTMLElement;
+          if (!target.closest(".tiptap")) {
+            event.preventDefault();
+            editor.commands.focus();
+          }
+        }}
+        onClick={(event) => {
+          if (disabled) return;
+          const target = event.target as HTMLElement;
+          if (!target.closest(".tiptap")) {
+            editor.commands.focus();
+          }
+        }}
+      >
         <EditorContent editor={editor} />
       </div>
     </div>

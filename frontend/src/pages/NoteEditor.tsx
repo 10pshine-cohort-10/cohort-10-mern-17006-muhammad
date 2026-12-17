@@ -15,7 +15,7 @@ import {
   type SessionSnapshot,
 } from "../context/sessionSnapshot";
 import type { NoteResponse } from "../types/note";
-import { sanitize, trimTrailingEmptyParagraphs } from "../utils/html";
+import { sanitize, trimEdgeEmptyParagraphs } from "../utils/html";
 
 export default function NoteEditor() {
   const { id } = useParams<{ id: string }>();
@@ -31,6 +31,7 @@ export default function NoteEditor() {
   const [conflict, setConflict] = useState(false);
   const [error, setError] = useState("");
   const isMountedRef = useRef(true);
+  const titleInputRef = useRef<HTMLInputElement>(null);
   const activeRouteNoteIdRef = useRef<string | undefined>(id);
   const saveAttemptRef = useRef(0);
   const currentSession = getSessionSnapshot(auth);
@@ -84,7 +85,7 @@ export default function NoteEditor() {
           return;
         }
         setTitle(data.note.title);
-        setContent(trimTrailingEmptyParagraphs(sanitize(data.note.content)));
+        setContent(trimEdgeEmptyParagraphs(sanitize(data.note.content)));
         setLoadedVersion(typeof data.note.version === "number" ? data.note.version : 0);
         setLoadedNoteId(id);
       })
@@ -110,6 +111,10 @@ export default function NoteEditor() {
     if (id && loadedNoteId !== id) return;
     if (!title.trim()) {
       setError("Title is required");
+      titleInputRef.current?.focus();
+      if (typeof titleInputRef.current?.scrollIntoView === "function") {
+        titleInputRef.current.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
       return;
     }
     const initiating = initiatingSessionRef.current;
@@ -125,7 +130,7 @@ export default function NoteEditor() {
     setSaving(true);
     setError("");
     try {
-      const normalizedContent = trimTrailingEmptyParagraphs(content);
+      const normalizedContent = trimEdgeEmptyParagraphs(content);
       setContent(normalizedContent);
       const headers = getAuthHeaders(initiating.token);
       const config = headers ? { headers } : undefined;
@@ -184,11 +189,6 @@ export default function NoteEditor() {
         </Link>
         <h1>{id ? "Edit note" : "New note"}</h1>
         <p className="editor-kicker">Give this thought a title, then let it take shape.</p>
-        {error && (
-          <p role="alert" className="error">
-            {error}
-          </p>
-        )}
         {conflict && id && (
           <div>
             <button
@@ -201,13 +201,20 @@ export default function NoteEditor() {
           </div>
         )}
         <input
+          ref={titleInputRef}
           type="text"
           className="title-input"
           placeholder="Note title"
+          aria-invalid={Boolean(error && !title.trim())}
           value={title}
           disabled={saving}
           onChange={(event) => setTitle(event.target.value)}
         />
+        {error && (
+          <p role="alert" className="error editor-error">
+            {error}
+          </p>
+        )}
       </div>
 
       <RichTextEditor value={content} onChange={setContent} disabled={saving} />

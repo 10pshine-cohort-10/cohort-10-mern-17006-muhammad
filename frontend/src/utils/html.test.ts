@@ -1,4 +1,4 @@
-import { sanitize, stripHtml, trimTrailingEmptyParagraphs } from "./html";
+import { sanitize, stripHtml, trimEdgeEmptyParagraphs, trimTrailingEmptyParagraphs } from "./html";
 
 describe("html utils", () => {
   test("stripHtml returns plain text without script or style content", () => {
@@ -29,5 +29,14 @@ describe("html utils", () => {
     expect(
       trimTrailingEmptyParagraphs("<p>First</p><p></p><p>Second</p><p></p><p>   </p>"),
     ).toBe("<p>First</p><p></p><p>Second</p>");
+  });
+
+  test("trimEdgeEmptyParagraphs removes leading and trailing blank paragraphs while preserving middle ones", () => {
+    expect(
+      trimEdgeEmptyParagraphs("<p></p><p>   </p><p><br></p><p>First</p><p></p><p>Second</p><p></p><p>   </p>"),
+    ).toBe("<p>First</p><p></p><p>Second</p>");
+    expect(trimEdgeEmptyParagraphs("<p><img src=\"/a.png\" alt=\"a\"></p><p></p>")).toBe(
+      "<p><img src=\"/a.png\" alt=\"a\"></p>",
+    );
   });
 });

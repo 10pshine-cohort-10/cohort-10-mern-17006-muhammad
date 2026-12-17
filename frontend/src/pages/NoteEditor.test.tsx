@@ -399,4 +399,23 @@ describe("NoteEditor", () => {
       undefined,
     );
   });
+
+  test("focuses the rich text editor when clicking anywhere in the editor body", async () => {
+    const { container } = render(
+      <MemoryRouter initialEntries={["/notes/new"]}>
+        <Routes>
+          <Route path="/notes/new" element={<NoteEditor />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    const editorBody = container.querySelector(".editor-body") as HTMLElement;
+    const tiptap = container.querySelector('.editor-body [contenteditable="true"]') as HTMLElement;
+    expect(editorBody).toBeInTheDocument();
+    expect(tiptap).toBeInTheDocument();
+    expect(tiptap).not.toHaveFocus();
+
+    await userEvent.click(editorBody);
+    await waitFor(() => expect(tiptap).toHaveFocus());
+  });
 });

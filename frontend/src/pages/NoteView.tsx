@@ -12,7 +12,7 @@ import {
   type SessionSnapshot,
 } from "../context/sessionSnapshot";
 import type { NoteResponse } from "../types/note";
-import { sanitize, trimTrailingEmptyParagraphs } from "../utils/html";
+import { sanitize, trimEdgeEmptyParagraphs } from "../utils/html";
 
 export default function NoteView() {
   const { id } = useParams<{ id: string }>();
@@ -109,7 +109,7 @@ export default function NoteView() {
       <div
         className="note-view-content"
         dangerouslySetInnerHTML={{
-          __html: trimTrailingEmptyParagraphs(sanitize(note.content)),
+          __html: trimEdgeEmptyParagraphs(sanitize(note.content)),
         }}
       />
     </article>

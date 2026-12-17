@@ -91,7 +91,6 @@ export default function Layout() {
             <span className="workspace-status" aria-hidden="true" />
             Your personal workspace
           </p>
-          <span className="workspace-date">A little space to think</span>
         </header>
         <main className="container">
           <Outlet key={user?.id ?? "anon"} />
