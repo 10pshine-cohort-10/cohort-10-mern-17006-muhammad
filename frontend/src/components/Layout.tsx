@@ -86,12 +86,6 @@ export default function Layout() {
         </div>
       </aside>
       <div className="app-main">
-        <header className="workspace-topbar">
-          <p className="workspace-context">
-            <span className="workspace-status" aria-hidden="true" />
-            Your personal workspace
-          </p>
-        </header>
         <main className="container">
           <Outlet key={user?.id ?? "anon"} />
         </main>

@@ -183,10 +183,29 @@ export default function NoteEditor() {
   return (
     <form className="card editor-shell" onSubmit={handleSave}>
       <div className="editor-header">
-        <Link to="/" className="btn-link btn-secondary btn-sm">
-          <ArrowLeft size={15} aria-hidden="true" />
-          All notes
-        </Link>
+        <div className="editor-topbar">
+          <Link to="/" className="btn-link btn-secondary btn-sm">
+            <ArrowLeft size={15} aria-hidden="true" />
+            All notes
+          </Link>
+          <div className="editor-actions">
+            <button
+              type="button"
+              className="secondary btn-sm"
+              onClick={() => navigate("/")}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="btn-sm"
+              disabled={saving || conflict || Boolean(id && loadedNoteId !== id)}
+            >
+              {!saving && <Check size={15} aria-hidden="true" />}
+              {saving ? "Saving..." : "Save"}
+            </button>
+          </div>
+        </div>
         <h1>{id ? "Edit note" : "New note"}</h1>
         <p className="editor-kicker">Give this thought a title, then let it take shape.</p>
         {conflict && id && (
@@ -218,20 +237,6 @@ export default function NoteEditor() {
       </div>
 
       <RichTextEditor value={content} onChange={setContent} disabled={saving} />
-
-      <div className="editor-actions">
-        <button
-          type="button"
-          className="secondary"
-          onClick={() => navigate("/")}
-        >
-          Cancel
-        </button>
-        <button type="submit" disabled={saving || conflict || Boolean(id && loadedNoteId !== id)}>
-          {!saving && <Check size={16} aria-hidden="true" />}
-          {saving ? "Saving..." : "Save"}
-        </button>
-      </div>
     </form>
   );
 }

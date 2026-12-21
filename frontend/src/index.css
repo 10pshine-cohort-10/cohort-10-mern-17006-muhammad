@@ -670,6 +670,15 @@ input:focus {
   border-bottom: 1px solid #ece7dc;
 }
 
+.editor-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  width: 100%;
+}
+
 .editor-header h1 {
   width: 100%;
   font-size: 1.3rem;
@@ -775,16 +784,9 @@ input:focus {
 
 .editor-actions {
   display: flex;
-  justify-content: flex-end;
-  gap: 10px;
-  margin-top: 10px;
-  padding: 10px 0 0;
-  border-top: 1px solid #e2ddd0;
-}
-
-.editor-actions button {
-  min-height: 36px;
-  padding: 7px 14px;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
 }
 
 .confirm-backdrop {
@@ -1649,10 +1651,6 @@ button.secondary:hover:not(:disabled) {
 
 .editor-body .tiptap {
   color: #4b5148;
-}
-
-.editor-actions {
-  margin-top: 12px;
 }
 
 .auth-page {
