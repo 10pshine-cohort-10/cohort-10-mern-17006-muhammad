@@ -12,7 +12,7 @@ A full-stack notes application with JWT authentication, a TipTap rich-text edito
 
 ## Setup steps
 
-1. Install Node.js and npm, and have a MongoDB database available (local MongoDB or MongoDB Atlas).
+1. Install Node.js and npm, and have a MongoDB **replica set or sharded cluster** available (MongoDB Atlas or a local replica set; standalone MongoDB does not support the transactions used by JSON import). For a local single-node replica set, start `mongod` with `--replSet rs0` and run `rs.initiate()` once in `mongosh`.
 2. Install dependencies for both packages:
 
    ```powershell
@@ -59,12 +59,12 @@ No frontend `.env` file is required for local development; Vite proxies `/api` r
 
 ### Frontend (`cd frontend`)
 
-- `npm run dev` — Start the Vite dev server on <http://localhost:5173>
+- `npm run dev` — Start the Vite dev server (open the local URL printed by Vite)
 - `npm run build` — Run `tsc -b && vite build`
 - `npm run lint` — Run `oxlint`
 - `npm run preview` — Preview the production Vite build locally
 
-Open <http://localhost:5173> after starting both dev servers.
+Open the URL printed by Vite after starting both dev servers.
 
 ## API endpoints
 

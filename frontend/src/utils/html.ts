@@ -21,10 +21,24 @@ const isEmptyParagraph = (element: Element | null): element is HTMLParagraphElem
   return !element.textContent?.trim() && !hasMedia;
 };
 
+const hasTrailingNonWhitespaceNode = (element: Element): boolean => {
+  let sibling = element.nextSibling;
+  while (sibling) {
+    if (sibling.nodeType !== Node.TEXT_NODE || sibling.textContent?.trim()) {
+      return true;
+    }
+    sibling = sibling.nextSibling;
+  }
+  return false;
+};
+
 export const trimTrailingEmptyParagraphs = (html = "") => {
   const body = new DOMParser().parseFromString(html, "text/html").body;
 
-  while (isEmptyParagraph(body.lastElementChild)) {
+  while (
+    isEmptyParagraph(body.lastElementChild) &&
+    !hasTrailingNonWhitespaceNode(body.lastElementChild)
+  ) {
     body.lastElementChild.remove();
   }
 
@@ -38,7 +52,10 @@ export const trimEdgeEmptyParagraphs = (html = "") => {
     body.firstElementChild.remove();
   }
 
-  while (isEmptyParagraph(body.lastElementChild)) {
+  while (
+    isEmptyParagraph(body.lastElementChild) &&
+    !hasTrailingNonWhitespaceNode(body.lastElementChild)
+  ) {
     body.lastElementChild.remove();
   }
 
