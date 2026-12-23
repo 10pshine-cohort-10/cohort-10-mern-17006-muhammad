@@ -10,10 +10,11 @@ import axios from "axios";
 import client from "../api/client";
 import { AccountCreatedButSignInFailedError } from "./AuthErrors";
 
-interface User {
+export interface User {
   id: string;
   name: string;
   email: string;
+  createdAt?: string;
 }
 
 interface AuthResponse {
