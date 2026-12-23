@@ -39,9 +39,12 @@ describe('authService', () => {
     expect(await bcrypt.compare('password123', input.passwordHash)).to.equal(true);
   });
 
-  it('maps duplicate-email races to silent success', async () => {
+  it('maps duplicate-email races to 409', async () => {
     sinon.stub(userRepository, 'create').rejects(Object.assign(new Error('dup'), { code: 11000 }));
-    await authService.register({ name: 'A', email: 'a@a.com', password: 'password123' });
+    const error = await catchError(() =>
+      authService.register({ name: 'A', email: 'a@a.com', password: 'password123' }),
+    );
+    expect((error as Error & { statusCode: number }).statusCode).to.equal(409);
   });
 
   it('returns user and token for valid credentials', async () => {

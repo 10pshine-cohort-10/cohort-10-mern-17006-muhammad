@@ -1,9 +1,17 @@
 import axios, { type AxiosError } from "axios";
+import { SessionChangedError } from "../context/AuthErrors";
 
 const client = axios.create({ baseURL: "/api" });
 
 client.interceptors.request.use((config) => {
   const token = localStorage.getItem("token");
+  const pinnedAuthorization = config.headers.get("Authorization");
+  if (typeof pinnedAuthorization === "string" && pinnedAuthorization.length > 0) {
+    if (!token || pinnedAuthorization !== `Bearer ${token}`) {
+      return Promise.reject(new SessionChangedError());
+    }
+    return config;
+  }
   if (token) config.headers.Authorization = `Bearer ${token}`;
   return config;
 });
@@ -30,6 +38,9 @@ client.interceptors.response.use(
 );
 
 export const getErrorMessage = (err: AxiosError<{ message?: string }> | unknown) => {
+  if (err instanceof SessionChangedError) {
+    return err.message;
+  }
   if (axios.isAxiosError<{ message?: string }>(err)) {
     return err.response?.data?.message || "Something went wrong";
   }

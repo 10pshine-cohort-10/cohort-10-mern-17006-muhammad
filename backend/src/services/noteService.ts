@@ -8,6 +8,10 @@ interface NoteInput {
   content: string;
 }
 
+interface NoteUpdateInput extends NoteInput {
+  version?: number;
+}
+
 interface ImportInput {
   title: string;
   content?: string;
@@ -22,6 +26,7 @@ const toDto = (note: noteRepository.NoteRecord) => ({
   id: String(note._id),
   title: note.title,
   content: note.content,
+  version: note.version ?? 0,
   createdAt: note.createdAt,
   updatedAt: note.updatedAt,
 });
@@ -59,12 +64,22 @@ export async function create(userId: string, input: NoteInput) {
   return toDto(note);
 }
 
-export async function update(id: string, userId: string, input: NoteInput) {
+export async function update(id: string, userId: string, input: NoteUpdateInput) {
   const note = await noteRepository.update(id, userId, {
     title: input.title,
     content: clean(input.content),
+    expectedVersion: input.version,
   });
   if (!note) {
+    if (input.version !== undefined) {
+      const existing = await noteRepository.findById(id, userId);
+      if (existing) {
+        throw new AppError(
+          'This note was updated elsewhere. Reload the latest version before saving.',
+          409,
+        );
+      }
+    }
     throw new AppError('Note not found', 404);
   }
   logger.info({ userId, noteId: id }, 'Note updated');

@@ -17,7 +17,7 @@ export default function Layout() {
 
   const handleLogout = () => {
     logout();
-    navigate("/login", { replace: true, state: null });
+    void navigate("/login", { replace: true, state: null });
   };
   const displayName = user?.name ?? "Your profile";
   const initial = displayName.trim().charAt(0).toUpperCase() || "U";
@@ -48,18 +48,31 @@ export default function Layout() {
         <div className="sidebar-section">
           <p className="sidebar-label">Your space</p>
           <nav className="sidebar-nav" aria-label="Main navigation">
-            <NavLink to="/" end className={({ isActive }) => `sidebar-link${isActive ? " active" : ""}`}>
+            <NavLink
+              to="/"
+              end
+              className={({ isActive }) => `sidebar-link${isActive ? " active" : ""}`}
+              aria-label="All notes"
+            >
               <FileText size={17} aria-hidden="true" />
               <span>All notes</span>
             </NavLink>
-            <NavLink to="/profile" className={({ isActive }) => `sidebar-link${isActive ? " active" : ""}`}>
+            <NavLink
+              to="/profile"
+              className={({ isActive }) => `sidebar-link${isActive ? " active" : ""}`}
+              aria-label="Profile"
+            >
               <UserRound size={17} aria-hidden="true" />
               <span>Profile</span>
             </NavLink>
           </nav>
         </div>
         <div className="sidebar-bottom">
-          <Link to="/profile" className="sidebar-user">
+          <Link
+            to="/profile"
+            className="sidebar-user"
+            aria-label={user?.name ? `${user.name} profile` : "Your profile"}
+          >
             <span className="avatar" aria-hidden="true">{initial}</span>
             <span className="sidebar-user-copy">
               <strong>{displayName}</strong>
@@ -73,15 +86,8 @@ export default function Layout() {
         </div>
       </aside>
       <div className="app-main">
-        <header className="workspace-topbar">
-          <p className="workspace-context">
-            <span className="workspace-status" aria-hidden="true" />
-            Your personal workspace
-          </p>
-          <span className="workspace-date">A little space to think</span>
-        </header>
         <main className="container">
-          <Outlet />
+          <Outlet key={user?.id ?? "anon"} />
         </main>
       </div>
     </div>

@@ -1,29 +1,70 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, CalendarDays, Pencil } from "lucide-react";
 import client, { getErrorMessage } from "../api/client";
+import { useOptionalAuth } from "../context/AuthContext";
+import { SessionChangedError } from "../context/AuthErrors";
+import {
+  getAuthHeaders,
+  getSessionKey,
+  getSessionSnapshot,
+  isSessionMatching,
+  type SessionSnapshot,
+} from "../context/sessionSnapshot";
 import type { NoteResponse } from "../types/note";
-import { sanitize, trimTrailingEmptyParagraphs } from "../utils/html";
+import { sanitize, trimEdgeEmptyParagraphs } from "../utils/html";
 
 export default function NoteView() {
   const { id } = useParams<{ id: string }>();
+  const auth = useOptionalAuth();
   const [note, setNote] = useState<NoteResponse["note"] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [loadAttempt, setLoadAttempt] = useState(0);
+  const currentSession = getSessionSnapshot(auth);
+  const sessionKey = getSessionKey(currentSession);
+  const sessionRef = useRef<SessionSnapshot>(currentSession);
+  useLayoutEffect(() => {
+    sessionRef.current = currentSession;
+  });
 
   useEffect(() => {
-    if (!id) return;
+    setNote(null);
+    setError("");
+    if (!id) {
+      setLoading(false);
+      return;
+    }
+
+    const initiating = sessionRef.current;
+    if (initiating.hasAuthProvider && !initiating.verified) {
+      setLoading(auth?.sessionStatus === "loading");
+      return;
+    }
+
     let active = true;
     setLoading(true);
-    setError("");
+    const headers = getAuthHeaders(initiating.token);
     client
-      .get<NoteResponse>(`/notes/${id}`)
+      .get<NoteResponse>(`/notes/${id}`, headers ? { headers } : undefined)
       .then(({ data }) => {
-        if (active) setNote(data.note);
+        if (!active) return;
+        if (!isSessionMatching(initiating, sessionRef.current)) {
+          setNote(null);
+          setError(new SessionChangedError().message);
+          return;
+        }
+        setNote(data.note);
       })
       .catch((err: unknown) => {
-        if (active) setError(getErrorMessage(err));
+        if (!active) return;
+        if (err instanceof SessionChangedError || !isSessionMatching(initiating, sessionRef.current)) {
+          setError(
+            err instanceof SessionChangedError ? err.message : new SessionChangedError().message,
+          );
+          return;
+        }
+        setError(getErrorMessage(err));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -31,7 +72,7 @@ export default function NoteView() {
     return () => {
       active = false;
     };
-  }, [id, loadAttempt]);
+  }, [id, loadAttempt, sessionKey, auth?.sessionStatus]);
 
   if (loading) return <p className="center">Loading note...</p>;
   if (error || !note) {
@@ -68,7 +109,7 @@ export default function NoteView() {
       <div
         className="note-view-content"
         dangerouslySetInnerHTML={{
-          __html: trimTrailingEmptyParagraphs(sanitize(note.content)),
+          __html: trimEdgeEmptyParagraphs(sanitize(note.content)),
         }}
       />
     </article>

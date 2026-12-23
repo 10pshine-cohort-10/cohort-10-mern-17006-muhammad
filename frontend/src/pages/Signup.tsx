@@ -29,7 +29,11 @@ export default function Signup() {
     }
     setSubmitting(true);
     try {
-      await signup(form.name, form.email, form.password);
+      const committed = await signup(form.name, form.email, form.password);
+      if (!committed) {
+        setError(new AccountCreatedButSignInFailedError().message);
+        return;
+      }
       const redirectState = location.state as RedirectState | null;
       const from = redirectState?.from;
       const destination =
@@ -38,7 +42,7 @@ export default function Signup() {
         !from.pathname.startsWith("//")
           ? { pathname: from.pathname, search: from.search ?? "", hash: from.hash ?? "" }
           : "/";
-      navigate(destination, { replace: true });
+      void navigate(destination, { replace: true });
     } catch (err: unknown) {
       setError(
         err instanceof AccountCreatedButSignInFailedError
@@ -53,7 +57,7 @@ export default function Signup() {
   return (
     <div className="auth-page">
       <aside className="auth-aside">
-        <Brand />
+        <Brand linked={false} />
         <div className="auth-message">
           <h2>Keep the good ideas close.</h2>
           <p>Capture the little sparks, plans, and passing thoughts that make up your day.</p>

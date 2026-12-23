@@ -19,45 +19,47 @@ export default function NoteCard({ note, onDelete }: NoteCardProps) {
       : previewText;
 
   return (
-    <article className="card note-card">
-      <Link
-        to={`/notes/${note.id}/view`}
-        className="note-card-link"
-        aria-label={`View ${note.title}`}
-      >
-        <h3>{note.title}</h3>
-        <p className="note-card-preview">{preview || <em>No content</em>}</p>
-      </Link>
-      <div className="row space note-card-footer">
+    <article className="note-card">
+      <div className="card note-card-surface">
         <Link
           to={`/notes/${note.id}/view`}
-          className="muted note-card-updated"
+          className="note-card-link"
           aria-label={`View ${note.title}`}
         >
-          <CalendarDays size={13} aria-hidden="true" />
-          {new Date(note.updatedAt).toLocaleDateString(undefined, {
-            month: "short",
-            day: "numeric",
-          })}
+          <h3>{note.title}</h3>
+          <p className="note-card-preview">{preview || <em>No content</em>}</p>
         </Link>
-        <div className="row">
+        <div className="row space note-card-footer">
           <Link
-            to={`/notes/${note.id}`}
-            className="btn-link btn-secondary btn-sm"
-            aria-label={`Edit ${note.title}`}
+            to={`/notes/${note.id}/view`}
+            className="muted note-card-updated"
+            aria-label={`View ${note.title}`}
           >
-            <Pencil size={13} aria-hidden="true" />
-            Edit
+            <CalendarDays size={13} aria-hidden="true" />
+            {new Date(note.updatedAt).toLocaleDateString(undefined, {
+              month: "short",
+              day: "numeric",
+            })}
           </Link>
-          <button
-            type="button"
-            className="danger btn-sm"
-            aria-label={`Delete ${note.title}`}
-            onClick={() => onDelete(note.id)}
-          >
-            <Trash2 size={13} aria-hidden="true" />
-            Delete
-          </button>
+          <div className="row">
+            <Link
+              to={`/notes/${note.id}`}
+              className="btn-link btn-secondary btn-sm"
+              aria-label={`Edit ${note.title}`}
+            >
+              <Pencil size={13} aria-hidden="true" />
+              Edit
+            </Link>
+            <button
+              type="button"
+              className="danger btn-sm"
+              aria-label={`Delete ${note.title}`}
+              onClick={() => onDelete(note.id)}
+            >
+              <Trash2 size={13} aria-hidden="true" />
+              Delete
+            </button>
+          </div>
         </div>
       </div>
     </article>

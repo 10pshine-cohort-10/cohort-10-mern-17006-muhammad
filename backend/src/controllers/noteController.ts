@@ -113,7 +113,7 @@ export const create: RequestHandler<
 export const update: RequestHandler<
   { id: string },
   unknown,
-  { title: string; content: string }
+  { title: string; content: string; version: number }
 > = async (req, res, next) => {
   try {
     const note = await noteService.update(

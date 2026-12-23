@@ -20,7 +20,8 @@ export default function Login() {
     setError("");
     setSubmitting(true);
     try {
-      await login(email, password);
+      const committed = await login(email, password);
+      if (!committed) return;
       const redirectState = location.state as RedirectState | null;
       const from = redirectState?.from;
       const destination =
@@ -29,7 +30,7 @@ export default function Login() {
         !from.pathname.startsWith("//")
           ? { pathname: from.pathname, search: from.search ?? "", hash: from.hash ?? "" }
           : "/";
-      navigate(destination, { replace: true });
+      void navigate(destination, { replace: true });
     } catch (err: unknown) {
       setError(getErrorMessage(err));
     } finally {
@@ -40,7 +41,7 @@ export default function Login() {
   return (
     <div className="auth-page">
       <aside className="auth-aside">
-        <Brand />
+        <Brand linked={false} />
         <div className="auth-message">
           <h2>Keep the good ideas close.</h2>
           <p>Capture the little sparks, plans, and passing thoughts that make up your day.</p>

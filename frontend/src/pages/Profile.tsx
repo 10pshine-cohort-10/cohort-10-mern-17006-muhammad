@@ -8,7 +8,7 @@ export default function Profile() {
 
   const handleLogout = () => {
     logout();
-    navigate("/login", { replace: true, state: null });
+    void navigate("/login", { replace: true, state: null });
   };
 
   const parsedCreatedAt = user?.createdAt ? new Date(user.createdAt) : null;
